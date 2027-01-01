@@ -8,164 +8,38 @@
  * 4. ゲーム開始
  */
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMultiplayerStore } from '../../store/multiplayerStore';
 import { useGameStore } from '../../store/gameStore';
-import { useCardPositionStore } from '../../store/cardPositionStore';
 import { SignalingPanel } from './SignalingPanel';
 import { LobbyScreen } from './LobbyScreen';
-import { HostMessage } from '../../../infrastructure/network/NetworkProtocol';
-import { CardFactory } from '../../../core/domain/card/Card';
-
-type FlowStep = 'mode_select' | 'signaling' | 'lobby';
 
 interface MultiplayerFlowProps {
   initialPlayerName?: string;
-  onStartGame: () => void;
   onCancel: () => void;
 }
 
 export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
   initialPlayerName = '',
-  onStartGame,
   onCancel,
 }) => {
-  const [step, setStep] = useState<FlowStep>('mode_select');
   const [playerName, setPlayerName] = useState(initialPlayerName);
 
-  const {
-    mode,
-    connectionState,
-    players,
-    localPlayerId,
-    initAsHost,
-    initAsGuest,
-    createOfferForGuest,
-    acceptAnswer,
-    acceptOffer,
-    reset,
-    setHostMessageHandler,
-    sendToHost,
-  } = useMultiplayerStore();
+  const mode = useMultiplayerStore(state => state.mode);
+  const connectionState = useMultiplayerStore(state => state.connectionState);
+  const connectionError = useMultiplayerStore(state => state.error);
+  const players = useMultiplayerStore(state => state.players);
+  const initAsHost = useMultiplayerStore(state => state.initAsHost);
+  const initAsGuest = useMultiplayerStore(state => state.initAsGuest);
+  const acceptOffer = useMultiplayerStore(state => state.acceptOffer);
+  const startMultiplayerGame = useGameStore(state => state.startMultiplayerGame);
+  const receiveHostMessage = useGameStore(state => state.receiveHostMessage);
 
-  const initGuestGameEngine = useGameStore(state => state.initGuestGameEngine);
-  const onActionPerformed = useGameStore(state => state.onActionPerformed);
-  const checkStateHash = useGameStore(state => state.checkStateHash);
-  const initializeCardPositions = useCardPositionStore(state => state.initialize);
-
-  // ゲストが接続完了したらロビーに移動
-  useEffect(() => {
-    if (mode === 'guest' && connectionState === 'connected' && players.length > 0) {
-      setStep('lobby');
-    }
-  }, [mode, connectionState, players.length]);
-
-  // ホストメッセージハンドラを設定
-  useEffect(() => {
-    if (mode === 'guest') {
-      const handleHostMessage = (message: HostMessage) => {
-        switch (message.type) {
-          case 'GAME_STARTED':
-            // ゲーム開始メッセージを受信
-            console.log('[Guest] Received GAME_STARTED message');
-            // カードデッキを初期化（ジョーカー含む54枚）
-            const allCards = CardFactory.createDeck(true);
-            initializeCardPositions(allCards);
-            // ゲストGameEngineを初期化
-            if (message.initialState) {
-              console.log('[Guest] Calling initGuestGameEngine');
-              initGuestGameEngine(message.initialState, sendToHost);
-            }
-            console.log('[Guest] Calling onStartGame');
-            onStartGame();
-            break;
-
-          case 'ACTION_PERFORMED':
-            // 他プレイヤーのアクションを受信（ゲスト側GameEngineを同期）
-            if (message.playerId && message.action) {
-              onActionPerformed(message.playerId, message.action);
-            }
-            break;
-
-          case 'GAME_STATE':
-            // フォールバック: 状態の完全同期（必要に応じて）
-            console.log('[Guest] Received full state sync (fallback)');
-            break;
-
-          case 'STATE_HASH':
-            // 状態整合性チェック
-            if (message.turnNumber !== undefined && message.hash) {
-              const isValid = checkStateHash(message.turnNumber, message.hash);
-              if (!isValid) {
-                // 不整合検知 - 同期リクエストを送信
-                console.warn('[Guest] Requesting state sync due to hash mismatch');
-                sendToHost({
-                  type: 'SYNC_REQUEST',
-                  reason: 'hash_mismatch',
-                });
-              }
-            }
-            break;
-
-          case 'GAME_ENDED':
-            console.log('[Guest] Game ended:', message.finalRankings);
-            break;
-
-          case 'PLAYER_DISCONNECTED':
-            console.log('[Guest] Player disconnected:', message.playerId);
-            break;
-        }
-      };
-
-      setHostMessageHandler(handleHostMessage);
-    }
-  }, [mode, setHostMessageHandler, onStartGame, initGuestGameEngine, onActionPerformed, checkStateHash, initializeCardPositions, sendToHost]);
-
-  const handleSelectHost = () => {
-    const name = playerName.trim() || 'ホスト';
-    initAsHost(name);
-    setStep('lobby'); // シグナリングをスキップして直接ロビーへ
-  };
-
-  const handleSelectGuest = () => {
-    const name = playerName.trim() || 'ゲスト';
-    initAsGuest(name);
-    setStep('signaling');
-  };
-
-  const handleSignalingComplete = () => {
-    setStep('lobby');
-  };
-
-  const handleLeave = () => {
-    reset();
-    onCancel();
-  };
-
-  const handleBackToSignaling = () => {
-    // ホストの場合のみ、ロビーからシグナリングに戻れる（新しいゲストを追加するため）
-    if (mode === 'host') {
-      setStep('signaling');
-    }
-  };
-
-  // ホスト用: オファー生成
-  const handleCreateOffer = async (): Promise<string> => {
-    return await createOfferForGuest();
-  };
-
-  // ホスト用: アンサー受け入れ
-  const handleAcceptAnswer = async (answer: string): Promise<void> => {
-    await acceptAnswer('', answer);
-    // 接続成功したらロビーに移動
-    setStep('lobby');
-  };
-
-  // ゲスト用: オファー受け入れ
-  const handleAcceptOffer = async (offer: string): Promise<string> => {
-    return await acceptOffer(offer);
-  };
+  const isConnected = connectionState === 'connected';
+  // ゲストは、ホストに参加を認められて一覧が届いたらロビーに入る
+  const isInLobby = mode === 'host' || (mode === 'guest' && isConnected && players.length > 0);
+  const step = mode === 'none' ? 'mode_select' : isInLobby ? 'lobby' : 'signaling';
 
   return (
     <div className="w-full h-screen game-board-bg flex items-center justify-center">
@@ -201,7 +75,7 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
 
               <div className="space-y-4">
                 <button
-                  onClick={handleSelectHost}
+                  onClick={() => initAsHost(playerName.trim() || 'ホスト')}
                   className="w-full py-4 px-4 bg-gradient-to-r from-yellow-600 to-yellow-500 hover:from-yellow-500 hover:to-yellow-400 text-white font-bold text-lg rounded-lg transition-all flex items-center justify-center gap-3"
                 >
                   <span className="text-2xl">👑</span>
@@ -212,7 +86,7 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
                 </button>
 
                 <button
-                  onClick={handleSelectGuest}
+                  onClick={() => initAsGuest(playerName.trim() || 'ゲスト', receiveHostMessage)}
                   className="w-full py-4 px-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-lg rounded-lg transition-all flex items-center justify-center gap-3"
                 >
                   <span className="text-2xl">🎮</span>
@@ -256,29 +130,11 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
             className="w-full px-4"
           >
             <SignalingPanel
-              mode={mode as 'host' | 'guest'}
-              onCreateOffer={handleCreateOffer}
-              onAcceptAnswer={handleAcceptAnswer}
-              onAcceptOffer={handleAcceptOffer}
-              onCancel={handleLeave}
-              isConnected={connectionState === 'connected'}
+              onAcceptOffer={acceptOffer}
+              onCancel={onCancel}
+              isConnected={isConnected}
+              connectionError={connectionError}
             />
-
-            {/* 接続完了後、ロビーへ進むボタン（ホストのみ） */}
-            {mode === 'host' && connectionState === 'connected' && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="max-w-md mx-auto mt-4"
-              >
-                <button
-                  onClick={handleSignalingComplete}
-                  className="w-full py-3 px-4 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 text-white font-bold rounded-lg transition-all"
-                >
-                  ロビーへ進む →
-                </button>
-              </motion.div>
-            )}
           </motion.div>
         )}
 
@@ -291,26 +147,7 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
             exit={{ opacity: 0, y: -20 }}
             className="w-full px-4"
           >
-            <LobbyScreen
-              onStartGame={onStartGame}
-              onLeave={handleLeave}
-            />
-
-            {/* ホストの場合、追加のプレイヤーを招待するボタン */}
-            {mode === 'host' && players.length < 4 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="max-w-lg mx-auto mt-4"
-              >
-                <button
-                  onClick={handleBackToSignaling}
-                  className="w-full py-2 px-4 bg-transparent border border-white/20 hover:border-white/40 text-white/60 hover:text-white/80 rounded-lg transition-all"
-                >
-                  + 別のプレイヤーを招待
-                </button>
-              </motion.div>
-            )}
+            <LobbyScreen onStartGame={startMultiplayerGame} onLeave={onCancel} />
           </motion.div>
         )}
       </AnimatePresence>

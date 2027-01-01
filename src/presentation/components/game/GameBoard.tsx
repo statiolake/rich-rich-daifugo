@@ -14,6 +14,8 @@ import { getRankName, PlayerRank } from '../../../core/domain/player/PlayerRank'
 import { RuleCutIn } from '../effects/RuleCutIn';
 import { RuleSettingsPanel } from '../settings/RuleSettingsPanel';
 import { MultiplayerFlow } from '../multiplayer/MultiplayerFlow';
+import { useViewport } from '../../hooks/useViewport';
+import { seatIndexOf, seatPosition } from '../../utils/cardLayout';
 
 const PLAYER_NAME_STORAGE_KEY = 'daifugo_player_name';
 
@@ -40,36 +42,24 @@ export const GameBoard: React.FC = () => {
   }, [playerName]);
   const gameState = useGameStore(state => state.gameState);
   const startGame = useGameStore(state => state.startGame);
-  const startMultiplayerGame = useGameStore(state => state.startMultiplayerGame);
   const continueGame = useGameStore(state => state.continueGame);
   const reset = useGameStore(state => state.reset);
   const localPlayerId = useGameStore(state => state.localPlayerId);
-  const multiplayerMode = useMultiplayerStore(state => state.mode);
 
-  // cutInStoreからカットイン関連の状態を取得
+  const error = useGameStore(state => state.error);
+  const clearError = useGameStore(state => state.clearError);
+  const isGuest = useMultiplayerStore(state => state.mode === 'guest');
+  const connectionError = useMultiplayerStore(state => state.error);
+  const viewport = useViewport();
   const activeCutIns = useCutInStore(state => state.activeCutIns);
-  const removeCutIn = useCutInStore(state => state.removeCutIn);
 
-  // マルチプレイモード
-  // デバッグログ
-  console.log('[GameBoard] Render - isMultiplayerMode:', isMultiplayerMode, 'gameState:', !!gameState, 'multiplayerMode:', multiplayerMode);
+  const backToTitle = () => {
+    reset();
+    setIsMultiplayerMode(false);
+  };
+
   if (isMultiplayerMode && !gameState) {
-    return (
-      <MultiplayerFlow
-        initialPlayerName={playerName}
-        onStartGame={() => {
-          // マルチプレイゲーム開始（ホストの場合のみ実行される）
-          // ゲストの場合は initGuestGameEngine で既にgameStateが設定されているのでここは呼ばれない
-          console.log('[GameBoard] onStartGame called, multiplayerMode:', multiplayerMode);
-          if (multiplayerMode === 'host') {
-            console.log('[GameBoard] Calling startMultiplayerGame');
-            startMultiplayerGame();
-          }
-          // ゲストの場合は gameState が設定済みなので自動的にゲーム画面に遷移する
-        }}
-        onCancel={() => setIsMultiplayerMode(false)}
-      />
-    );
+    return <MultiplayerFlow initialPlayerName={playerName} onCancel={backToTitle} />;
   }
 
   if (!gameState) {
@@ -228,21 +218,6 @@ export const GameBoard: React.FC = () => {
   // Game result overlay
   const isGameResult = gameState.phase === GamePhaseType.RESULT;
 
-  // Player positions (4-player circular layout)
-  // ローカルプレイヤーを基準に他のプレイヤーを配置
-  const localPlayerIndex = gameState.players.findIndex(p => p.id === localPlayerId);
-  const calculatePosition = (index: number, total: number): { x: number; y: number } => {
-    const positions = [
-      { x: 50, y: 85 },  // Bottom (ローカルプレイヤー)
-      { x: 10, y: 50 },  // Left
-      { x: 50, y: 15 },  // Top
-      { x: 90, y: 50 },  // Right
-    ];
-    // ローカルプレイヤーからの相対位置を計算
-    const relativeIndex = (index - localPlayerIndex + total) % total;
-    return positions[relativeIndex] || { x: 50, y: 50 };
-  };
-
   const getRankBadgeClass = (rank: PlayerRank | null): string => {
     switch (rank) {
       case PlayerRank.DAIFUGO: return 'rank-badge rank-badge-daifugo';
@@ -263,10 +238,8 @@ export const GameBoard: React.FC = () => {
       <GameLog />
 
       {/* Turn Direction Arrows */}
-      {/* currentPlayerIndex をローカルプレイヤー基準の相対位置に変換 */}
       <TurnArrows
-        currentPlayerIndex={(gameState.currentPlayerIndex - localPlayerIndex + gameState.players.length) % gameState.players.length}
-        playerCount={gameState.players.length}
+        currentSeatIndex={seatIndexOf(gameState, gameState.currentPlayerIndex, localPlayerId)}
         isReversed={gameState.isReversed}
       />
 
@@ -275,8 +248,8 @@ export const GameBoard: React.FC = () => {
         <PlayerArea
           key={player.id}
           player={player}
-          position={calculatePosition(index, gameState.players.length)}
-          isCurrent={index === gameState.currentPlayerIndex}
+          position={seatPosition(seatIndexOf(gameState, index, localPlayerId), viewport)}
+          isCurrent={gameState.phase === GamePhaseType.PLAY && index === gameState.currentPlayerIndex}
         />
       ))}
 
@@ -287,10 +260,21 @@ export const GameBoard: React.FC = () => {
       <UnifiedCardLayer />
 
       {/* Cut-in Effects */}
-      <RuleCutIn
-        cutIns={activeCutIns}
-        onComplete={removeCutIn}
-      />
+      <RuleCutIn cutIns={activeCutIns} />
+
+      {error && (
+        <div className="fixed top-4 inset-x-0 mx-auto w-fit z-[120] flex items-center gap-4 bg-red-600 text-white px-6 py-3 rounded-xl">
+          {error}
+          <button onClick={clearError} aria-label="閉じる">✕</button>
+        </div>
+      )}
+
+      {isGuest && connectionError && (
+        <div className="fixed inset-0 bg-black/80 flex flex-col items-center justify-center gap-6 z-[110] text-white text-xl">
+          {connectionError}
+          <button onClick={backToTitle} className="game-btn-secondary">タイトルに戻る</button>
+        </div>
+      )}
 
       {/* Game Result Overlay */}
       <AnimatePresence>
@@ -313,15 +297,11 @@ export const GameBoard: React.FC = () => {
               </div>
               <div className="p-6">
                 <div className="space-y-3 mb-8">
-                  {gameState.players
-                    .filter(p => p.rank !== null)
-                    .sort((a, b) => {
-                      if (a.finishPosition === null || b.finishPosition === null) return 0;
-                      return a.finishPosition - b.finishPosition;
-                    })
+                  {[...gameState.players]
+                    .sort((a, b) => a.finishPosition! - b.finishPosition!)
                     .map((player, idx) => {
                       const isFirst = idx === 0;
-                      const isLast = idx === gameState.players.filter(p => p.rank !== null).length - 1;
+                      const isLast = idx === gameState.players.length - 1;
 
                       return (
                         <motion.div
@@ -365,6 +345,9 @@ export const GameBoard: React.FC = () => {
                     })}
                 </div>
                 <div className="flex flex-col gap-3">
+                  {isGuest ? (
+                    <p className="text-center text-white/60">ホストが次のラウンドを始めるのを待っています</p>
+                  ) : (
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
@@ -379,10 +362,11 @@ export const GameBoard: React.FC = () => {
                       <span className="text-sm opacity-75">(Round {gameState.round + 1})</span>
                     </span>
                   </motion.button>
+                  )}
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => reset()}
+                    onClick={backToTitle}
                     className="game-btn-secondary w-full"
                   >
                     タイトルに戻る

@@ -1,139 +1,63 @@
-/**
- * 同期PlayerControllerラッパー
- *
- * PlayerControllerのすべてのメソッド呼び出しをラップし、
- * 呼び出し完了後にplayer:actionイベントを発行する。
- * これにより、マルチプレイヤーゲームでホスト側の全選択がゲストに同期される。
- */
-
-import { Card } from '../domain/card/Card';
+import { Card, Rank } from '../domain/card/Card';
 import { Player } from '../domain/player/Player';
 import { PlayerController, Validator } from '../domain/player/PlayerController';
-import { GameEventEmitter } from '../domain/events/GameEventEmitter';
-import type { PlayerActionEvent } from '../domain/player/CoreAction';
+import { CoreAction } from '../domain/player/CoreAction';
 
+/**
+ * 選択の結果を、そのつど onAction に知らせる PlayerController のラッパー
+ *
+ * 知らせた結果を相手側の NetworkInputController に渡せば、同じ選択が再現される。
+ */
 export class SyncPlayerController implements PlayerController {
   constructor(
-    private playerId: string,
     private delegate: PlayerController,
-    private eventBus: GameEventEmitter
+    private onAction: (action: CoreAction) => void
   ) {}
 
   async chooseCardsInHand(validator: Validator, prompt?: string): Promise<Card[]> {
-    const selectedCards = await this.delegate.chooseCardsInHand(validator, prompt);
-
-    this.emitAction({
-      type: 'CARD_SELECTION',
-      cardIds: selectedCards.map(c => c.id),
-      isPass: selectedCards.length === 0,
-    });
-
-    return selectedCards;
-  }
-
-  async chooseRankForQueenBomber(): Promise<string> {
-    const rank = await this.delegate.chooseRankForQueenBomber();
-
-    this.emitAction({ type: 'RANK_SELECTION', rank });
-
-    return rank;
+    return this.notifyCards(await this.delegate.chooseCardsInHand(validator, prompt));
   }
 
   async chooseCardsFromDiscard(discardPile: Card[], maxCount: number, prompt: string): Promise<Card[]> {
-    const selectedCards = await this.delegate.chooseCardsFromDiscard(discardPile, maxCount, prompt);
-
-    this.emitAction({
-      type: 'CARD_SELECTION',
-      cardIds: selectedCards.map(c => c.id),
-      isPass: selectedCards.length === 0,
-    });
-
-    return selectedCards;
-  }
-
-  async chooseCardsForExchange(handCards: Card[], exactCount: number, prompt: string): Promise<Card[]> {
-    const selectedCards = await this.delegate.chooseCardsForExchange(handCards, exactCount, prompt);
-
-    this.emitAction({
-      type: 'CARD_EXCHANGE',
-      cardIds: selectedCards.map(c => c.id),
-    });
-
-    return selectedCards;
-  }
-
-  async choosePlayerForBlackMarket(
-    playerIds: string[],
-    playerNames: Map<string, string>,
-    prompt: string
-  ): Promise<string> {
-    const targetPlayerId = await this.delegate.choosePlayerForBlackMarket(playerIds, playerNames, prompt);
-
-    this.emitAction({
-      type: 'PLAYER_SELECTION',
-      targetPlayerId,
-    });
-
-    return targetPlayerId;
+    return this.notifyCards(await this.delegate.chooseCardsFromDiscard(discardPile, maxCount, prompt));
   }
 
   async chooseCardsFromOpponentHand(cards: Card[], maxCount: number, prompt: string): Promise<Card[]> {
-    const selectedCards = await this.delegate.chooseCardsFromOpponentHand(cards, maxCount, prompt);
-
-    this.emitAction({
-      type: 'CARD_SELECTION',
-      cardIds: selectedCards.map(c => c.id),
-      isPass: selectedCards.length === 0,
-    });
-
-    return selectedCards;
+    return this.notifyCards(await this.delegate.chooseCardsFromOpponentHand(cards, maxCount, prompt));
   }
 
-  async choosePlayer(players: Player[], prompt: string): Promise<Player | null> {
-    const selectedPlayer = await this.delegate.choosePlayer(players, prompt);
-
-    this.emitAction({
-      type: 'PLAYER_SELECTION',
-      targetPlayerId: selectedPlayer?.id ?? '',
-    });
-
-    return selectedPlayer;
+  async choosePlayer(players: Player[], prompt: string): Promise<Player> {
+    const player = await this.delegate.choosePlayer(players, prompt);
+    this.onAction({ type: 'PLAYER_SELECTION', playerId: player.id });
+    return player;
   }
 
-  async chooseCardRank(prompt: string): Promise<string> {
+  async chooseCardRank(prompt: string): Promise<Rank> {
     const rank = await this.delegate.chooseCardRank(prompt);
-
-    this.emitAction({ type: 'RANK_SELECTION', rank });
-
+    this.onAction({ type: 'RANK_SELECTION', rank });
     return rank;
   }
 
-  async choosePlayerOrder(players: Player[], prompt: string): Promise<Player[] | null> {
-    const orderedPlayers = await this.delegate.choosePlayerOrder(players, prompt);
-
-    this.emitAction({
-      type: 'PLAYER_ORDER',
-      playerIds: orderedPlayers?.map(p => p.id) ?? [],
-    });
-
-    return orderedPlayers;
+  async choosePlayerOrder(players: Player[], prompt: string): Promise<Player[]> {
+    const order = await this.delegate.choosePlayerOrder(players, prompt);
+    this.onAction({ type: 'PLAYER_ORDER', playerIds: order.map(p => p.id) });
+    return order;
   }
 
-  async chooseCountdownValue(min: number, max: number): Promise<number> {
-    const value = await this.delegate.chooseCountdownValue(min, max);
-
-    this.emitAction({
-      type: 'COUNTDOWN_VALUE',
-      value,
-    });
-
+  async chooseCountdownValue(min: number, max: number, prompt: string): Promise<number> {
+    const value = await this.delegate.chooseCountdownValue(min, max, prompt);
+    this.onAction({ type: 'COUNTDOWN_VALUE', value });
     return value;
   }
 
-  private emitAction(action: PlayerActionEvent['action']): void {
-    this.eventBus.emit('player:action', {
-      playerId: this.playerId,
-      action,
-    } satisfies PlayerActionEvent);
+  async confirm(prompt: string): Promise<boolean> {
+    const accepted = await this.delegate.confirm(prompt);
+    this.onAction({ type: 'CONFIRM', accepted });
+    return accepted;
+  }
+
+  private notifyCards(cards: Card[]): Card[] {
+    this.onAction({ type: 'CARD_SELECTION', cardIds: cards.map(c => c.id) });
+    return cards;
   }
 }

@@ -28,6 +28,12 @@ export const useRuleSettingsStore = create<RuleSettingsStore>()(
     }),
     {
       name: 'daifugo-rule-settings',
+      // 保存したあとに増えたルールは既定値にし、なくなったルールは捨てる
+      merge: (persisted, current) => {
+        const saved = (persisted as Partial<RuleSettingsStore> | undefined)?.settings ?? {};
+        const known = Object.entries(saved).filter(([key]) => key in DEFAULT_RULE_SETTINGS);
+        return { ...current, settings: { ...DEFAULT_RULE_SETTINGS, ...Object.fromEntries(known) } };
+      },
     }
   )
 );

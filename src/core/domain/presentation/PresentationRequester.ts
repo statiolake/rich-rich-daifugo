@@ -25,6 +25,7 @@ export interface GameLog {
   message: string;
   cards?: Card[];
   effectNames?: string[]; // 発動したエフェクト名の配列
+  visibleTo?: string[]; // 見せてよいプレイヤーのID（省略時は全員）
 }
 
 /**

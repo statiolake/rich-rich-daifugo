@@ -1,425 +1,222 @@
-/**
- * マルチプレイヤー状態管理ストア
- *
- * P2P接続、ロビー、プレイヤー管理を担当
- */
-
 import { create } from 'zustand';
+import { PLAYER_COUNT } from '../../application/services/GameSession';
+import { HostConnectionManager, GuestConnectionManager } from '../../infrastructure/network/ConnectionManager';
 import {
-  HostConnectionManager,
-  GuestConnectionManager,
-} from '../../infrastructure/network/ConnectionManager';
-import {
-  NetworkPlayer,
   ConnectionState,
+  GuestGameMessage,
   GuestMessage,
+  HostGameMessage,
   HostMessage,
-  PROTOCOL_VERSION,
+  NetworkPlayer,
 } from '../../infrastructure/network/NetworkProtocol';
 
-export type MultiplayerMode = 'none' | 'host' | 'guest';
+/** ホストのゲームが始まったあとに、ゲストからの通信を受け取る */
+interface HostGameHandlers {
+  onGuestMessage: (playerId: string, message: GuestGameMessage) => void;
+  onGuestDisconnected: (playerId: string) => void;
+}
 
 interface MultiplayerStore {
-  // 基本状態
-  mode: MultiplayerMode;
+  mode: 'none' | 'host' | 'guest';
+  /** ゲストから見た、ホストとの接続状態 */
   connectionState: ConnectionState;
   localPlayerId: string;
   localPlayerName: string;
-
-  // プレイヤー管理
   players: NetworkPlayer[];
-
-  // 接続マネージャー
+  /** 招待を作ったものの、まだ参加していない接続 */
+  pendingConnectionIds: string[];
   hostManager: HostConnectionManager | null;
   guestManager: GuestConnectionManager | null;
-
-  // ペンディング接続（ホスト側）
-  pendingConnections: Map<string, { offer: string; created: Date }>;
-
-  // エラー状態
+  hostGame: HostGameHandlers | null;
   error: string | null;
 
-  // ゲスト側: ホストからのメッセージハンドラ
-  hostMessageHandler: ((message: HostMessage) => void) | null;
-
-  // Actions - 初期化
   initAsHost: (playerName: string) => void;
-  initAsGuest: (playerName: string) => void;
+  /** @param onGameMessage ゲームの進行に関するメッセージが届くたびに呼ばれる */
+  initAsGuest: (playerName: string, onGameMessage: (message: HostGameMessage) => void) => void;
   reset: () => void;
 
-  // Actions - ホスト側
-  createOfferForGuest: () => Promise<string>;
+  // ホスト側
+  createInvitation: () => Promise<{ connectionId: string; offer: string }>;
+  /** 招待した相手のアンサーを受け入れる。参加すると players に加わる */
   acceptAnswer: (connectionId: string, answer: string) => Promise<void>;
-  addCPU: (name?: string) => void;
+  cancelInvitation: (connectionId: string) => void;
+  addCPU: () => void;
   removeCPU: (playerId: string) => void;
-  removePlayer: (playerId: string) => void;
-
-  // Actions - ゲスト側
-  acceptOffer: (offer: string) => Promise<string>;
-  setHostMessageHandler: (handler: (message: HostMessage) => void) => void;
-  sendToHost: (message: GuestMessage) => void;
-
-  // Actions - 共通
-  setLocalPlayerName: (name: string) => void;
-  setError: (error: string | null) => void;
-
-  // Actions - ホスト側ブロードキャスト
-  broadcast: (message: HostMessage) => void;
-  sendToPlayer: (playerId: string, message: HostMessage) => void;
-  broadcastPlayerList: (players: NetworkPlayer[]) => void;
-
-  // ゲーム開始可能かどうか
   canStartGame: () => boolean;
+  /** 参加を締め切り、以後のゲストからの通信を handlers に渡す */
+  beginGame: (handlers: HostGameHandlers) => void;
+  sendToPlayer: (playerId: string, message: HostMessage) => void;
+  /** ホスト自身の名前を変える */
+  setLocalPlayerName: (name: string) => void;
+
+  // ゲスト側
+  /** @returns ホストに渡すアンサー */
+  acceptOffer: (offer: string) => Promise<string>;
+  sendToHost: (message: GuestMessage) => void;
 }
 
-let cpuCounter = 0;
-
-export const useMultiplayerStore = create<MultiplayerStore>((set, get) => ({
-  // 初期状態
+const INITIAL_STATE = {
   mode: 'none',
   connectionState: 'disconnected',
   localPlayerId: '',
-  localPlayerName: 'Player',
+  localPlayerName: '',
   players: [],
+  pendingConnectionIds: [],
   hostManager: null,
   guestManager: null,
-  pendingConnections: new Map(),
+  hostGame: null,
   error: null,
-  hostMessageHandler: null,
+} satisfies Partial<MultiplayerStore>;
 
-  // ホストとして初期化
-  initAsHost: (playerName: string) => {
-    const hostManager = new HostConnectionManager();
-    const localPlayerId = crypto.randomUUID();
-
-    // ゲストからのメッセージハンドラを設定
-    hostManager.setHandlers({
-      onGuestConnected: (connectionId) => {
-        console.log(`[MultiplayerStore] Guest connected: ${connectionId}`);
-        // 接続完了を待つ（JOINメッセージで実際にプレイヤーが追加される）
-      },
-      onGuestDisconnected: (connectionId, playerId) => {
-        console.log(`[MultiplayerStore] Guest disconnected: ${connectionId}, ${playerId}`);
-        if (playerId) {
-          // プレイヤーをCPUに置き換え
-          const { players } = get();
-          const updatedPlayers = players.map((p) =>
-            p.id === playerId
-              ? { ...p, type: 'CPU' as const, isConnected: false }
-              : p
-          );
-          set({ players: updatedPlayers });
-
-          // 他のゲストに通知
-          get().broadcast({
-            type: 'PLAYER_DISCONNECTED',
-            playerId,
-            replacedWithCPU: true,
-          });
-        }
-      },
-      onGuestMessage: (connectionId, message) => {
-        console.log(`[MultiplayerStore] Guest message:`, message);
-        if (message.type === 'JOIN') {
-          const { players, hostManager } = get();
-
-          // 新しいプレイヤーを追加
-          const newPlayerId = crypto.randomUUID();
-          const newPlayer: NetworkPlayer = {
-            id: newPlayerId,
-            name: message.playerName,
-            type: 'GUEST',
-            isConnected: true,
-          };
-
-          hostManager?.assignPlayerId(connectionId, newPlayerId, message.playerName);
-
-          const updatedPlayers = [...players, newPlayer];
-          set({ players: updatedPlayers });
-
-          // プレイヤーリストを全員に送信
-          get().broadcastPlayerList(updatedPlayers);
-        }
-      },
-    });
-
-    // ホスト自身をプレイヤーリストに追加
-    const hostPlayer: NetworkPlayer = {
-      id: localPlayerId,
-      name: playerName,
-      type: 'HOST',
-      isConnected: true,
-    };
-
-    set({
-      mode: 'host',
-      connectionState: 'connected',
-      localPlayerId,
-      localPlayerName: playerName,
-      players: [hostPlayer],
-      hostManager,
-      guestManager: null,
-      pendingConnections: new Map(),
-      error: null,
-    });
-  },
-
-  // ゲストとして初期化
-  initAsGuest: (playerName: string) => {
-    const guestManager = new GuestConnectionManager();
-    const localPlayerId = crypto.randomUUID();
-
-    guestManager.setHandlers({
-      onHostMessage: (message) => {
-        const { hostMessageHandler } = get();
-        if (message.type === 'PLAYER_LIST') {
-          set({ players: message.players });
-          // ホストから通知された自分のプレイヤーIDを保存
-          if (message.yourPlayerId) {
-            set({ localPlayerId: message.yourPlayerId });
-          }
-        }
-        hostMessageHandler?.(message);
-      },
-      onHostDisconnected: () => {
-        console.log(`[MultiplayerStore] Host disconnected`);
-        set({
-          connectionState: 'disconnected',
-          error: 'ホストとの接続が切断されました',
-        });
-      },
-      onStateChange: (state) => {
-        set({ connectionState: state });
-        // 接続完了時にJOINメッセージを送信
-        if (state === 'connected') {
-          const { guestManager: gm, localPlayerName: name } = get();
-          if (gm) {
-            console.log('[MultiplayerStore] Sending JOIN message');
-            gm.sendToHost({
-              type: 'JOIN',
-              playerName: name,
-              version: PROTOCOL_VERSION,
-            });
-          }
-        }
-      },
-    });
-
-    set({
-      mode: 'guest',
-      connectionState: 'disconnected',
-      localPlayerId,
-      localPlayerName: playerName,
-      players: [],
-      hostManager: null,
-      guestManager,
-      pendingConnections: new Map(),
-      error: null,
-    });
-  },
-
-  // 状態リセット
-  reset: () => {
-    const { hostManager, guestManager } = get();
-    hostManager?.closeAll();
-    guestManager?.close();
-
-    set({
-      mode: 'none',
-      connectionState: 'disconnected',
-      localPlayerId: '',
-      localPlayerName: 'Player',
-      players: [],
-      hostManager: null,
-      guestManager: null,
-      pendingConnections: new Map(),
-      error: null,
-      hostMessageHandler: null,
-    });
-  },
-
-  // ホスト: ゲスト用オファー生成
-  createOfferForGuest: async () => {
-    const { hostManager, pendingConnections } = get();
-    if (!hostManager) {
-      throw new Error('Not in host mode');
+export const useMultiplayerStore = create<MultiplayerStore>((set, get) => {
+  /** プレイヤーの一覧を更新し、ゲスト全員に知らせる */
+  const updatePlayers = (players: NetworkPlayer[]): void => {
+    set({ players });
+    for (const { id, type } of players) {
+      if (type === 'GUEST') get().sendToPlayer(id, { type: 'PLAYER_LIST', players, yourPlayerId: id });
     }
+  };
 
-    const { connectionId, offer } = await hostManager.createOfferForGuest();
+  const removePending = (connectionId: string): void => {
+    set(state => ({ pendingConnectionIds: state.pendingConnectionIds.filter(id => id !== connectionId) }));
+  };
 
-    const updatedPending = new Map(pendingConnections);
-    updatedPending.set(connectionId, { offer, created: new Date() });
-    set({ pendingConnections: updatedPending });
-
-    return offer;
-  },
-
-  // ホスト: アンサー受け入れ
-  acceptAnswer: async (connectionId: string, answer: string) => {
-    const { hostManager, pendingConnections } = get();
-    if (!hostManager) {
-      throw new Error('Not in host mode');
-    }
-
-    // ペンディング接続からconnectionIdを探す
-    // 現在は最新のペンディング接続を使用
-    const pendingEntries = Array.from(pendingConnections.entries());
-    if (pendingEntries.length === 0) {
-      throw new Error('No pending connections');
-    }
-
-    const [latestConnectionId] = pendingEntries[pendingEntries.length - 1];
-    await hostManager.acceptAnswer(latestConnectionId, answer);
-
-    // ペンディングから削除
-    const updatedPending = new Map(pendingConnections);
-    updatedPending.delete(latestConnectionId);
-    set({ pendingConnections: updatedPending });
-  },
-
-  // ホスト: CPU追加
-  addCPU: (name?: string) => {
-    const { players } = get();
-
-    if (players.length >= 4) {
-      set({ error: 'プレイヤーは最大4人までです' });
+  const join = (connectionId: string, name: string): void => {
+    const { hostManager, hostGame, players } = get();
+    if (!hostManager || hostManager.getPlayerIdByConnectionId(connectionId)) return;
+    removePending(connectionId);
+    if (hostGame || players.length >= PLAYER_COUNT) {
+      hostManager.sendToGuest(connectionId, {
+        type: 'JOIN_REJECTED',
+        reason: hostGame ? 'ゲームはもう始まっています' : '部屋が満員です',
+      });
       return;
     }
+    const id = crypto.randomUUID();
+    hostManager.assignPlayerId(connectionId, id);
+    updatePlayers([...players, { id, name, type: 'GUEST' }]);
+  };
 
-    cpuCounter++;
-    const cpuPlayer: NetworkPlayer = {
-      id: `cpu-${cpuCounter}`,
-      name: name || `CPU ${cpuCounter}`,
-      type: 'CPU',
-      isConnected: true,
-    };
+  return {
+    ...INITIAL_STATE,
 
-    const updatedPlayers = [...players, cpuPlayer];
-    set({ players: updatedPlayers, error: null });
+    initAsHost: (playerName) => {
+      const hostManager = new HostConnectionManager();
+      hostManager.setHandlers({
+        onGuestMessage: (connectionId, message) => {
+          if (message.type === 'JOIN') {
+            join(connectionId, message.playerName);
+            return;
+          }
+          const playerId = hostManager.getPlayerIdByConnectionId(connectionId);
+          if (playerId) get().hostGame?.onGuestMessage(playerId, message);
+        },
+        onGuestDisconnected: (connectionId, playerId) => {
+          removePending(connectionId);
+          if (!playerId) return;
+          const { hostGame, players } = get();
+          if (hostGame) hostGame.onGuestDisconnected(playerId);
+          else updatePlayers(players.filter(p => p.id !== playerId));
+        },
+      });
 
-    // 全員にプレイヤーリストを送信
-    get().broadcastPlayerList(updatedPlayers);
-  },
+      const id = crypto.randomUUID();
+      set({
+        ...INITIAL_STATE,
+        mode: 'host',
+        localPlayerId: id,
+        localPlayerName: playerName,
+        players: [{ id, name: playerName, type: 'HOST' }],
+        hostManager,
+      });
+    },
 
-  // ホスト: CPU削除
-  removeCPU: (playerId: string) => {
-    const { players } = get();
-    const player = players.find((p) => p.id === playerId);
+    initAsGuest: (playerName, onGameMessage) => {
+      const guestManager = new GuestConnectionManager();
+      guestManager.setHandlers({
+        onHostMessage: (message) => {
+          if (message.type === 'PLAYER_LIST') {
+            set({ players: message.players, localPlayerId: message.yourPlayerId });
+          } else if (message.type === 'JOIN_REJECTED') {
+            guestManager.close();
+            set({ error: message.reason, connectionState: 'disconnected' });
+          } else {
+            onGameMessage(message);
+          }
+        },
+        onStateChange: (connectionState) => {
+          const wasConnected = get().connectionState === 'connected';
+          set({ connectionState });
+          if (connectionState === 'connected') {
+            guestManager.sendToHost({ type: 'JOIN', playerName });
+          } else if (connectionState === 'disconnected') {
+            set({ error: wasConnected ? 'ホストとの接続が切れました' : 'ホストに接続できませんでした' });
+          }
+        },
+      });
+      set({ ...INITIAL_STATE, mode: 'guest', localPlayerName: playerName, guestManager });
+    },
 
-    if (!player || player.type !== 'CPU') {
-      return;
-    }
+    reset: () => {
+      const { hostManager, guestManager } = get();
+      hostManager?.closeAll();
+      guestManager?.close();
+      set(INITIAL_STATE);
+    },
 
-    const updatedPlayers = players.filter((p) => p.id !== playerId);
-    set({ players: updatedPlayers });
+    createInvitation: async () => {
+      const { hostManager } = get();
+      if (!hostManager) throw new Error('Not in host mode');
+      const invitation = await hostManager.createOfferForGuest();
+      set(state => ({ pendingConnectionIds: [...state.pendingConnectionIds, invitation.connectionId] }));
+      return invitation;
+    },
 
-    // 全員にプレイヤーリストを送信
-    get().broadcastPlayerList(updatedPlayers);
-  },
+    acceptAnswer: async (connectionId, answer) => {
+      const { hostManager } = get();
+      if (!hostManager) throw new Error('Not in host mode');
+      await hostManager.acceptAnswer(connectionId, answer);
+    },
 
-  // ホスト: プレイヤー削除（切断）
-  removePlayer: (playerId: string) => {
-    const { players, hostManager } = get();
-    const player = players.find((p) => p.id === playerId);
+    cancelInvitation: (connectionId) => {
+      get().hostManager?.disconnectGuest(connectionId);
+      removePending(connectionId);
+    },
 
-    if (!player) return;
+    addCPU: () => {
+      const { players } = get();
+      if (players.length >= PLAYER_COUNT) return;
+      let number = 1;
+      while (players.some(p => p.name === `CPU ${number}`)) number++;
+      updatePlayers([...players, { id: crypto.randomUUID(), name: `CPU ${number}`, type: 'CPU' }]);
+    },
 
-    // ゲストの場合は接続を切断
-    if (player.type === 'GUEST' && hostManager) {
-      const connectionId = hostManager.getConnectionIdByPlayerId(playerId);
-      if (connectionId) {
-        hostManager.disconnectGuest(connectionId);
-      }
-    }
+    removeCPU: (playerId) => {
+      updatePlayers(get().players.filter(p => p.id !== playerId || p.type !== 'CPU'));
+    },
 
-    const updatedPlayers = players.filter((p) => p.id !== playerId);
-    set({ players: updatedPlayers });
+    canStartGame: () => get().mode === 'host' && get().players.length === PLAYER_COUNT,
 
-    // 全員にプレイヤーリストを送信
-    get().broadcastPlayerList(updatedPlayers);
-  },
+    beginGame: (hostGame) => {
+      get().pendingConnectionIds.forEach(get().cancelInvitation);
+      set({ hostGame });
+    },
 
-  // ゲスト: オファー受け入れ
-  acceptOffer: async (offer: string) => {
-    const { guestManager, localPlayerName } = get();
-    if (!guestManager) {
-      throw new Error('Not in guest mode');
-    }
+    sendToPlayer: (playerId, message) => get().hostManager?.sendToPlayer(playerId, message),
 
-    set({ connectionState: 'connecting' });
+    setLocalPlayerName: (name) => {
+      const { players, localPlayerId } = get();
+      set({ localPlayerName: name });
+      updatePlayers(players.map(p => p.id === localPlayerId ? { ...p, name } : p));
+    },
 
-    const answer = await guestManager.acceptOfferFromHost(offer);
-    // JOINメッセージはonStateChangeで'connected'になったときに送信される
+    acceptOffer: async (offer) => {
+      const { guestManager } = get();
+      if (!guestManager) throw new Error('Not in guest mode');
+      set({ error: null });
+      return guestManager.acceptOfferFromHost(offer);
+    },
 
-    return answer;
-  },
-
-  // ゲスト: ホストメッセージハンドラ設定
-  setHostMessageHandler: (handler) => {
-    set({ hostMessageHandler: handler });
-  },
-
-  // ゲスト: ホストにメッセージ送信
-  sendToHost: (message) => {
-    const { guestManager } = get();
-    guestManager?.sendToHost(message);
-  },
-
-  // プレイヤー名変更
-  setLocalPlayerName: (name: string) => {
-    set({ localPlayerName: name });
-
-    // プレイヤーリストも更新
-    const { mode, players, localPlayerId } = get();
-    if (mode === 'host') {
-      const updatedPlayers = players.map((p) =>
-        p.id === localPlayerId ? { ...p, name } : p
-      );
-      set({ players: updatedPlayers });
-
-      // 全員にプレイヤーリストを送信
-      get().broadcastPlayerList(updatedPlayers);
-    }
-  },
-
-  // エラー設定
-  setError: (error) => {
-    set({ error });
-  },
-
-  // 全員にブロードキャスト
-  broadcast: (message) => {
-    const { hostManager } = get();
-    hostManager?.broadcast(message);
-  },
-
-  // 特定プレイヤーに送信
-  sendToPlayer: (playerId, message) => {
-    const { hostManager } = get();
-    hostManager?.sendToPlayer(playerId, message);
-  },
-
-  // プレイヤーリストを全ゲストに送信（各ゲストに自分のIDを通知）
-  broadcastPlayerList: (players: NetworkPlayer[]) => {
-    const hostId = get().localPlayerId;
-    players.forEach((player) => {
-      if (player.type === 'GUEST') {
-        get().sendToPlayer(player.id, {
-          type: 'PLAYER_LIST',
-          players,
-          hostId,
-          yourPlayerId: player.id,
-        });
-      }
-    });
-  },
-
-  // ゲーム開始可能判定
-  canStartGame: () => {
-    const { mode, players } = get();
-    if (mode !== 'host') return false;
-
-    // 4人以上のプレイヤーが必要
-    return players.length >= 4;
-  },
-}));
+    sendToHost: (message) => get().guestManager?.sendToHost(message),
+  };
+});

@@ -1,121 +1,34 @@
-/**
- * cutInStore
- *
- * ルール発動時のカットイン表示状態を管理する。
- * gameStore から分離された独立したZustandストア。
- */
-
 import { create } from 'zustand';
+import { CutIn } from '../../core/domain/presentation/PresentationRequester';
 
-export interface RuleCutInData {
-  id: string;
-  text: string;
-  variant?: 'gold' | 'red' | 'blue' | 'green' | 'yellow';
-  duration?: number;
-  delay?: number;
-  verticalPosition?: string;
-  onComplete?: () => void;
+/** 1度に並べて表示する数 */
+const BATCH_SIZE = 3;
+const DISPLAY_TIME_MS = 900;
+
+export interface ActiveCutIn extends CutIn {
+  id: number;
 }
 
 interface CutInStore {
-  cutInQueue: RuleCutInData[];
-  activeCutIns: RuleCutInData[];
-  cutInResolve: (() => void) | null;
-
-  enqueueCutIn: (cutIn: RuleCutInData) => Promise<void>;
-  removeCutIn: (id: string) => void;
-  processQueue: () => void;
-  waitForCutIn: () => Promise<void>;
-  reset: () => void;
+  activeCutIns: ActiveCutIn[];
+  /** カットインを順に表示し、すべて表示し終えるまで待つ */
+  show: (cutIns: CutIn[]) => Promise<void>;
+  clear: () => void;
 }
 
-export const useCutInStore = create<CutInStore>((set, get) => ({
-  cutInQueue: [],
+let nextId = 0;
+
+export const useCutInStore = create<CutInStore>((set) => ({
   activeCutIns: [],
-  cutInResolve: null,
 
-  enqueueCutIn: async (cutIn) => {
-    return new Promise<void>((resolve) => {
-      const cutInWithCallback: RuleCutInData = {
-        ...cutIn,
-        onComplete: resolve,
-      };
-      set((state) => ({ cutInQueue: [...state.cutInQueue, cutInWithCallback] }));
-      // 次のイベントループでprocessQueueを呼ぶことで、
-      // 同時に追加されたカットインが全部キューに入ってからバッチ処理される
-      setTimeout(() => get().processQueue(), 0);
-    });
-  },
-
-  removeCutIn: (id) => {
-    // カットインを削除する前に onComplete コールバックを取得
-    const { activeCutIns } = get();
-    const removedCutIn = activeCutIns.find((c) => c.id === id);
-
-    set((state) => ({ activeCutIns: state.activeCutIns.filter((c) => c.id !== id) }));
-
-    // カットインが削除されたら onComplete を呼び出す
-    if (removedCutIn?.onComplete) {
-      removedCutIn.onComplete();
+  show: async (cutIns) => {
+    for (let i = 0; i < cutIns.length; i += BATCH_SIZE) {
+      set({ activeCutIns: cutIns.slice(i, i + BATCH_SIZE).map(cutIn => ({ ...cutIn, id: nextId++ })) });
+      // アニメーションの完了を待つと、タブが裏にある間はゲームが止まってしまう
+      await new Promise(resolve => setTimeout(resolve, DISPLAY_TIME_MS));
     }
-
-    const { activeCutIns: remainingCutIns, cutInResolve, cutInQueue } = get();
-    if (remainingCutIns.length === 0) {
-      if (cutInResolve) {
-        cutInResolve();
-        set({ cutInResolve: null });
-      }
-      if (cutInQueue.length > 0) {
-        get().processQueue();
-      }
-    }
+    set({ activeCutIns: [] });
   },
 
-  processQueue: () => {
-    const { cutInQueue, activeCutIns } = get();
-
-    if (cutInQueue.length === 0 || activeCutIns.length > 0) {
-      return;
-    }
-
-    // 最大3つ同時表示
-    const batchSize = Math.min(cutInQueue.length, 3);
-    const batch = cutInQueue.slice(0, batchSize);
-    const rest = cutInQueue.slice(batchSize);
-
-    const calculateVerticalPosition = (index: number, total: number): string => {
-      if (total === 1) return '50%';
-      const spacing = 100 / (total + 1);
-      return `${spacing * (index + 1)}%`;
-    };
-
-    // 50msディレイで順次表示
-    const cutInsWithDelay = batch.map((cutIn, index) => ({
-      ...cutIn,
-      delay: index * 50,
-      verticalPosition: calculateVerticalPosition(index, batchSize),
-    }));
-
-    set({ activeCutIns: cutInsWithDelay, cutInQueue: rest });
-  },
-
-  waitForCutIn: async () => {
-    const { cutInQueue, activeCutIns } = get();
-
-    if (cutInQueue.length === 0 && activeCutIns.length === 0) {
-      return;
-    }
-
-    return new Promise<void>((resolve) => {
-      set({ cutInResolve: resolve });
-    });
-  },
-
-  reset: () => {
-    set({
-      cutInQueue: [],
-      activeCutIns: [],
-      cutInResolve: null,
-    });
-  },
+  clear: () => set({ activeCutIns: [] }),
 }));

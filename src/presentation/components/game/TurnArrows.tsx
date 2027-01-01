@@ -1,14 +1,12 @@
 import { motion } from 'framer-motion';
 
 interface TurnArrowsProps {
-  currentPlayerIndex: number;
-  playerCount: number;
+  currentSeatIndex: number;
   isReversed?: boolean;
 }
 
 export const TurnArrows: React.FC<TurnArrowsProps> = ({
-  currentPlayerIndex,
-  playerCount,
+  currentSeatIndex,
   isReversed = false,
 }) => {
   // Player positions (matching GameBoard layout)
@@ -46,18 +44,10 @@ export const TurnArrows: React.FC<TurnArrowsProps> = ({
     },
   ];
 
-  // Calculate next player index
-  const getNextPlayerIndex = (current: number): number => {
-    if (isReversed) {
-      return (current - 1 + playerCount) % playerCount;
-    }
-    return (current + 1) % playerCount;
-  };
-
   // Get the arrow index that shows current → next
   const activeArrowIndex = isReversed
-    ? (currentPlayerIndex - 1 + playerCount) % playerCount
-    : currentPlayerIndex;
+    ? (currentSeatIndex - 1 + arrowPaths.length) % arrowPaths.length
+    : currentSeatIndex;
 
   return (
     <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 10 }}>

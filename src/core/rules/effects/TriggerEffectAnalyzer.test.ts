@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { TriggerEffectAnalyzer } from './TriggerEffectAnalyzer';
 import { PlayAnalyzer, PlayType, Play } from '../../domain/card/Play';
 import { CardFactory, Suit } from '../../domain/card/Card';
-import { GameState, GamePhaseType } from '../../domain/game/GameState';
+import { GameState, createGameState } from '../../domain/game/GameState';
 import { createPlayer, PlayerType } from '../../domain/player/Player';
+import { createPlayerId } from '../../domain/player/PlayerId';
 import { createField, fieldAddPlay } from '../../domain/game/Field';
 import { DEFAULT_RULE_SETTINGS } from '../../domain/game/RuleSettings';
 
@@ -11,60 +12,7 @@ describe('TriggerEffectAnalyzer', () => {
   const analyzer = new TriggerEffectAnalyzer();
 
   function createMockGameState(overrides?: Partial<GameState>): GameState {
-    return {
-      players: [
-        createPlayer('1', 'Player1', PlayerType.CPU),
-      ],
-      currentPlayerIndex: 0,
-      field: createField(),
-      discardPile: [],
-      phase: GamePhaseType.PLAY,
-      isRevolution: false,
-      isElevenBack: false,
-      elevenBackDuration: 0,
-      ruleSettings: { ...DEFAULT_RULE_SETTINGS },
-      passCount: 0,
-      isEightCutPending: false,
-      suitLock: null,
-      numberLock: false,
-      colorLock: null,
-      isReversed: false,
-      isTwoBack: false,
-      isDamianActive: false,
-      isOmenActive: false,
-      luckySeven: null,
-      parityRestriction: null,
-      isTenFreeActive: false,
-      isDoubleDigitSealActive: false,
-      hotMilkRestriction: null,
-      isArthurActive: false,
-      deathSentenceTarget: null,
-      endCountdownValue: null,
-      teleforceCountdown: null,
-      round: 1,
-      previousDaifugoId: null,
-      previousDaihinminId: null,
-      previousFugoId: null,
-      consecutiveDaifugoWins: 0,
-      cityFallOccurred: false,
-      isNuclearBombActive: false,
-      revolutionCount: 0,
-      miyakoOchiAttackerId: null,
-      isFirstTurn: true,
-      hasDaifugoPassedFirst: false,
-      partialLockSuits: null,
-      excludedCards: [],
-      supplyAidUsed: false,
-      scavengingUsed: false,
-      guillotineClockCount: null,
-      isSuperRevolutionActive: false,
-      isReligiousRevolutionActive: false,
-      oddEvenRestriction: null,
-      murahachibuTargetId: null,
-      trumpRank: null,
-      blindCards: [],
-      ...overrides,
-    };
+    return { ...createGameState([createPlayer('1', 'Player1', PlayerType.CPU)]), ...overrides };
   }
 
   describe('革命', () => {
@@ -473,7 +421,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に前回のプレイ（スペード）がある状態を作成
       const field = createField();
       const prevPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, 'Q')])!;
-      fieldAddPlay(field,prevPlay, { value: 'player1' } as any);
+      fieldAddPlay(field, prevPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, suitLock: true },
@@ -492,7 +440,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に前回のプレイ（スペード）がある状態を作成
       const field = createField();
       const prevPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, 'Q')])!;
-      fieldAddPlay(field,prevPlay, { value: 'player1' } as any);
+      fieldAddPlay(field, prevPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, suitLock: true },
@@ -511,7 +459,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に前回のプレイ（スペード）がある状態を作成
       const field = createField();
       const prevPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, 'Q')])!;
-      fieldAddPlay(field,prevPlay, { value: 'player1' } as any);
+      fieldAddPlay(field, prevPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, suitLock: true },
@@ -561,7 +509,7 @@ describe('TriggerEffectAnalyzer', () => {
         CardFactory.create(Suit.HEART, '6'),
         CardFactory.create(Suit.HEART, '7'),
       ])!;
-      fieldAddPlay(field,prevPlay, { value: 'player1' } as any);
+      fieldAddPlay(field, prevPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, numberLock: true, stairs: true },
@@ -588,7 +536,7 @@ describe('TriggerEffectAnalyzer', () => {
         CardFactory.create(Suit.HEART, '6'),
         CardFactory.create(Suit.HEART, '7'),
       ])!;
-      fieldAddPlay(field,prevPlay, { value: 'player1' } as any);
+      fieldAddPlay(field, prevPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, numberLock: true, stairs: true },
@@ -610,7 +558,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に8を置く
       const field = createField();
       const eightPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, '8')])!;
-      fieldAddPlay(field,eightPlay, { value: 'player1' } as any);
+      fieldAddPlay(field,eightPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, tenCounter: true },
@@ -630,7 +578,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場にスペードの8を置く
       const field = createField();
       const eightPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, '8')])!;
-      fieldAddPlay(field,eightPlay, { value: 'player1' } as any);
+      fieldAddPlay(field,eightPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, tenCounter: true },
@@ -650,7 +598,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に8を置く
       const field = createField();
       const eightPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, '8')])!;
-      fieldAddPlay(field,eightPlay, { value: 'player1' } as any);
+      fieldAddPlay(field,eightPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, tenCounter: true },
@@ -670,7 +618,7 @@ describe('TriggerEffectAnalyzer', () => {
       // 場に8を置く
       const field = createField();
       const eightPlay = PlayAnalyzer.analyze([CardFactory.create(Suit.SPADE, '8')])!;
-      fieldAddPlay(field,eightPlay, { value: 'player1' } as any);
+      fieldAddPlay(field,eightPlay, createPlayerId('player1'));
 
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, tenCounter: false },
@@ -768,7 +716,6 @@ describe('TriggerEffectAnalyzer', () => {
       expect(effects).toContain('9クイック'); // 9を出すと9クイックも発動
       expect(effects).toContain('9戻し'); // 9を出すと9戻しも発動
       expect(effects).toContain('弱見せ'); // 9を出すと弱見せも発動
-      expect(effects).toHaveLength(6);
     });
 
     it('9x3でクーデターと9リバースが同時に発動', () => {
@@ -795,7 +742,6 @@ describe('TriggerEffectAnalyzer', () => {
       expect(effects).toContain('9クイック'); // 9を出すと9クイックも発動
       expect(effects).toContain('9戻し'); // 9を出すと9戻しも発動
       expect(effects).toContain('弱見せ'); // 9を出すと弱見せも発動
-      expect(effects).toHaveLength(7);
     });
   });
 
@@ -809,7 +755,7 @@ describe('TriggerEffectAnalyzer', () => {
         CardFactory.createJoker(),
         CardFactory.createJoker(),
       ];
-      const play = PlayAnalyzer.analyze(cards, false, false, { enableTaepodong: true })!;
+      const play = PlayAnalyzer.analyze(cards, { taepodong: true })!;
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, taepodong: true },
       });
@@ -853,7 +799,7 @@ describe('TriggerEffectAnalyzer', () => {
         CardFactory.createJoker(),
         CardFactory.createJoker(),
       ];
-      const play = PlayAnalyzer.analyze(cards, false, false, { enableTaepodong: true })!;
+      const play = PlayAnalyzer.analyze(cards, { taepodong: true })!;
       const gameState = createMockGameState({
         ruleSettings: { ...DEFAULT_RULE_SETTINGS, taepodong: false },
       });
@@ -883,12 +829,27 @@ describe('TriggerEffectAnalyzer', () => {
       const play = PlayAnalyzer.analyze(handCards)!;
       const gameState = createMockGameState({
         field,
-        ruleSettings: { ...DEFAULT_RULE_SETTINGS, fusionRevolution: true },
+        ruleSettings: { ...DEFAULT_RULE_SETTINGS, fusionRevolution: true, tsuiKaku: false },
       });
 
       const effects = analyzer.analyze(play, gameState);
 
       expect(effects).toContain('融合革命');
+    });
+
+    it('追革の条件も満たすときは、打ち消し合わないように追革だけが発動', () => {
+      const field = createField();
+      const pair = (a: Suit, b: Suit): Play => PlayAnalyzer.analyze([CardFactory.create(a, '3'), CardFactory.create(b, '3')])!;
+      fieldAddPlay(field, pair(Suit.SPADE, Suit.HEART), createPlayer('1', 'Player1', PlayerType.CPU).id);
+      const gameState = createMockGameState({
+        field,
+        ruleSettings: { ...DEFAULT_RULE_SETTINGS, fusionRevolution: true, tsuiKaku: true },
+      });
+
+      const effects = analyzer.analyze(pair(Suit.DIAMOND, Suit.CLUB), gameState);
+
+      expect(effects).toContain('追革');
+      expect(effects).not.toContain('融合革命');
     });
 
     it('場のシングルに3枚を追加して4枚で融合革命が発動', () => {

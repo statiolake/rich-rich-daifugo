@@ -5,9 +5,10 @@
  * 複数の招待を並行して行えるUI
  */
 
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMultiplayerStore } from '../../store/multiplayerStore';
+import { PLAYER_COUNT } from '../../../application/services/GameSession';
 import { NetworkPlayer } from '../../../infrastructure/network/NetworkProtocol';
 
 interface LobbyScreenProps {
@@ -15,13 +16,12 @@ interface LobbyScreenProps {
   onLeave: () => void;
 }
 
-// 招待スロットの状態
-interface InviteSlot {
-  id: string;
-  status: 'generating' | 'waiting_copy' | 'waiting_answer' | 'connecting' | 'connected' | 'error';
-  offerCode: string;
-  copied: boolean;
-  error?: string;
+/** 招待中の相手。参加するか接続が切れると、pendingConnectionIds から消えて表示されなくなる */
+interface Invitation {
+  connectionId: string;
+  offer: string;
+  isCopied: boolean;
+  isConnecting: boolean;
 }
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
@@ -31,27 +31,28 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const {
     mode,
     players,
+    pendingConnectionIds,
     localPlayerId,
     localPlayerName,
     canStartGame,
     addCPU,
     removeCPU,
     setLocalPlayerName,
-    error,
-    setError,
-    createOfferForGuest,
+    createInvitation,
     acceptAnswer,
+    cancelInvitation,
   } = useMultiplayerStore();
 
   const isHost = mode === 'host';
 
-  // 招待スロットの状態管理
-  const [inviteSlots, setInviteSlots] = useState<InviteSlot[]>([]);
+  const [allInvitations, setInvitations] = useState<Invitation[]>([]);
+  const invitations = allInvitations.filter(i => pendingConnectionIds.includes(i.connectionId));
+  const [isInviting, setIsInviting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // アンサー入力モーダル
-  const [answerModalSlotId, setAnswerModalSlotId] = useState<string | null>(null);
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
   const [answerInput, setAnswerInput] = useState('');
-  const [isAccepting, setIsAccepting] = useState(false);
 
   const getPlayerTypeLabel = (player: NetworkPlayer): string => {
     if (player.type === 'HOST') return 'ホスト';
@@ -65,111 +66,48 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     return 'bg-gray-500/30 text-gray-300 border-gray-500/50';
   };
 
-  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newName = e.target.value.slice(0, 12);
-    setLocalPlayerName(newName);
+  const updateInvitation = (connectionId: string, changes: Partial<Invitation>) => {
+    setInvitations(prev => prev.map(i => i.connectionId === connectionId ? { ...i, ...changes } : i));
   };
 
-  const handleAddCPU = () => {
-    if (players.length + inviteSlots.length >= 8) {
-      setError('プレイヤーは最大8人までです');
-      return;
-    }
-    addCPU();
-  };
-
-  const handleRemoveCPU = (playerId: string) => {
-    removeCPU(playerId);
-  };
-
-  // 招待スロットを追加
-  const handleAddInviteSlot = useCallback(async () => {
-    if (players.length + inviteSlots.length >= 8) {
-      setError('プレイヤーは最大8人までです');
-      return;
-    }
-
-    const slotId = `invite-${Date.now()}`;
-
-    // 生成中状態でスロットを追加
-    setInviteSlots(prev => [...prev, {
-      id: slotId,
-      status: 'generating',
-      offerCode: '',
-      copied: false,
-    }]);
-
+  const handleInvite = async () => {
+    setIsInviting(true);
+    setError(null);
     try {
-      const offer = await createOfferForGuest();
-      setInviteSlots(prev => prev.map(slot =>
-        slot.id === slotId
-          ? { ...slot, status: 'waiting_copy', offerCode: offer }
-          : slot
-      ));
-    } catch (err) {
-      setInviteSlots(prev => prev.map(slot =>
-        slot.id === slotId
-          ? { ...slot, status: 'error', error: 'オファーコードの生成に失敗しました' }
-          : slot
-      ));
+      const invitation = await createInvitation();
+      setInvitations(prev => [...prev, { ...invitation, isCopied: false, isConnecting: false }]);
+    } catch {
+      setError('招待コードを作れませんでした');
+    } finally {
+      setIsInviting(false);
     }
-  }, [players.length, inviteSlots.length, createOfferForGuest, setError]);
+  };
 
-  // 招待スロットを削除
-  const handleRemoveInviteSlot = useCallback((slotId: string) => {
-    setInviteSlots(prev => prev.filter(slot => slot.id !== slotId));
-  }, []);
-
-  // オファーコードをコピー
-  const handleCopyOffer = useCallback(async (slotId: string, offerCode: string) => {
+  const handleCopyOffer = async ({ connectionId, offer }: Invitation) => {
     try {
-      await navigator.clipboard.writeText(offerCode);
-      setInviteSlots(prev => prev.map(slot =>
-        slot.id === slotId
-          ? { ...slot, copied: true, status: 'waiting_answer' }
-          : slot
-      ));
-    } catch (err) {
+      await navigator.clipboard.writeText(offer);
+      updateInvitation(connectionId, { isCopied: true });
+    } catch {
       setError('コピーに失敗しました');
     }
-  }, [setError]);
+  };
 
-  // アンサー入力モーダルを開く
-  const handleOpenAnswerModal = useCallback((slotId: string) => {
-    setAnswerModalSlotId(slotId);
-    setAnswerInput('');
-  }, []);
-
-  // アンサーを受け入れ
-  const handleAcceptAnswer = useCallback(async () => {
-    if (!answerModalSlotId || !answerInput.trim()) return;
-
-    setIsAccepting(true);
-    setInviteSlots(prev => prev.map(slot =>
-      slot.id === answerModalSlotId
-        ? { ...slot, status: 'connecting' }
-        : slot
-    ));
-
+  const handleAcceptAnswer = async () => {
+    if (!answeringId) return;
+    setError(null);
     try {
-      await acceptAnswer('', answerInput.trim());
-      // 接続成功 - スロットを削除（playersに追加される）
-      setInviteSlots(prev => prev.filter(slot => slot.id !== answerModalSlotId));
-      setAnswerModalSlotId(null);
-      setAnswerInput('');
+      await acceptAnswer(answeringId, answerInput);
+      updateInvitation(answeringId, { isConnecting: true });
+      setAnsweringId(null);
     } catch (err) {
-      setInviteSlots(prev => prev.map(slot =>
-        slot.id === answerModalSlotId
-          ? { ...slot, status: 'error', error: '接続に失敗しました' }
-          : slot
-      ));
-    } finally {
-      setIsAccepting(false);
+      setError(err instanceof Error ? err.message : '接続に失敗しました');
     }
-  }, [answerModalSlotId, answerInput, acceptAnswer]);
+  };
 
-  // 利用可能なスロット数
-  const availableSlots = 8 - players.length - inviteSlots.length;
+  const availableSlots = PLAYER_COUNT - players.length - invitations.length - (isInviting ? 1 : 0);
+  const errorMessage = error && (
+    <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm">{error}</div>
+  );
 
   return (
     <motion.div
@@ -186,25 +124,27 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </h2>
           <div className="flex items-center gap-2">
             <span className="text-white/50 text-sm">
-              {players.length + inviteSlots.length}/8 人
+              {players.length}/{PLAYER_COUNT} 人
             </span>
           </div>
         </div>
 
-        {/* 自分の名前編集 */}
-        <div className="mb-6">
-          <label className="block text-white/60 text-xs uppercase tracking-wider mb-2">
-            あなたの名前
-          </label>
-          <input
-            type="text"
-            value={localPlayerName}
-            onChange={handleNameChange}
-            maxLength={12}
-            className="w-full px-4 py-2 bg-black/40 border border-white/20 rounded-lg text-white font-orbitron focus:border-blue-400 focus:outline-none transition-colors"
-            placeholder="名前を入力"
-          />
-        </div>
+        {/* 自分の名前編集（ゲストの名前は参加するときに決まる） */}
+        {isHost && (
+          <div className="mb-6">
+            <label className="block text-white/60 text-xs uppercase tracking-wider mb-2">
+              あなたの名前
+            </label>
+            <input
+              type="text"
+              value={localPlayerName}
+              onChange={e => setLocalPlayerName(e.target.value)}
+              maxLength={12}
+              className="w-full px-4 py-2 bg-black/40 border border-white/20 rounded-lg text-white font-orbitron focus:border-blue-400 focus:outline-none transition-colors"
+              placeholder="名前を入力"
+            />
+          </div>
+        )}
 
         {/* プレイヤーリスト */}
         <div className="mb-6">
@@ -237,17 +177,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   >
                     {getPlayerTypeLabel(player)}
                   </span>
-                  {!player.isConnected && (
-                    <span className="px-2 py-0.5 text-xs rounded bg-red-500/30 text-red-300 border border-red-500/50">
-                      切断
-                    </span>
-                  )}
                 </div>
 
                 {/* CPU削除ボタン（ホストのみ） */}
                 {isHost && player.type === 'CPU' && (
                   <button
-                    onClick={() => handleRemoveCPU(player.id)}
+                    onClick={() => removeCPU(player.id)}
                     className="text-red-400 hover:text-red-300 transition-colors"
                   >
                     ✕
@@ -257,106 +192,72 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             ))}
 
             {/* 招待スロット */}
-            {isHost && inviteSlots.map((slot, index) => (
-              <motion.div
-                key={slot.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="p-3 bg-blue-900/20 rounded-lg border border-blue-500/30"
-              >
+            {invitations.map((invitation, index) => (
+              <div key={invitation.connectionId} className="p-3 bg-blue-900/20 rounded-lg border border-blue-500/30">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-white/40 text-sm font-orbitron w-6">
-                      {players.length + index + 1}.
-                    </span>
-                    <span className="text-blue-300 text-sm">招待中...</span>
-                    {slot.status === 'generating' && (
-                      <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-                    )}
-                    {slot.status === 'connecting' && (
-                      <div className="flex items-center gap-1 text-yellow-300 text-xs">
-                        <div className="w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-                        接続中
-                      </div>
-                    )}
-                  </div>
+                  <span className="text-blue-300 text-sm">
+                    <span className="text-white/40 font-orbitron mr-3">{players.length + index + 1}.</span>
+                    {invitation.isConnecting ? '接続中…' : '招待中'}
+                  </span>
                   <button
-                    onClick={() => handleRemoveInviteSlot(slot.id)}
+                    onClick={() => cancelInvitation(invitation.connectionId)}
+                    aria-label="招待を取り消す"
                     className="text-red-400 hover:text-red-300 transition-colors text-sm"
                   >
                     ✕
                   </button>
                 </div>
-
-                {slot.status === 'error' && (
-                  <div className="text-red-400 text-xs mb-2">{slot.error}</div>
-                )}
-
-                {(slot.status === 'waiting_copy' || slot.status === 'waiting_answer') && (
-                  <div className="flex gap-2">
+                {!invitation.isConnecting && (
+                  <div className="flex gap-2 text-white text-xs font-bold">
                     <button
-                      onClick={() => handleCopyOffer(slot.id, slot.offerCode)}
-                      className={`flex-1 py-2 px-3 text-xs font-bold rounded transition-all flex items-center justify-center gap-1 ${
-                        slot.copied
-                          ? 'bg-green-500 text-white'
-                          : 'bg-blue-500 hover:bg-blue-400 text-white'
+                      onClick={() => handleCopyOffer(invitation)}
+                      className={`flex-1 py-2 px-3 rounded transition-all ${
+                        invitation.isCopied ? 'bg-green-500' : 'bg-blue-500 hover:bg-blue-400'
                       }`}
                     >
-                      {slot.copied ? (
-                        <>✓ コピー済み</>
-                      ) : (
-                        <>📋 招待コードをコピー</>
-                      )}
+                      {invitation.isCopied ? '✓ コピー済み' : '📋 招待コードをコピー'}
                     </button>
                     <button
-                      onClick={() => handleOpenAnswerModal(slot.id)}
-                      disabled={!slot.copied}
-                      className={`flex-1 py-2 px-3 text-xs font-bold rounded transition-all flex items-center justify-center gap-1 ${
-                        slot.copied
-                          ? 'bg-purple-500 hover:bg-purple-400 text-white'
-                          : 'bg-gray-600 text-gray-400 cursor-not-allowed'
-                      }`}
+                      onClick={() => {
+                        setError(null);
+                        setAnswerInput('');
+                        setAnsweringId(invitation.connectionId);
+                      }}
+                      disabled={!invitation.isCopied}
+                      className="flex-1 py-2 px-3 rounded transition-all bg-purple-500 hover:bg-purple-400 disabled:bg-gray-600 disabled:text-gray-400 disabled:cursor-not-allowed"
                     >
                       📝 アンサーを入力
                     </button>
                   </div>
                 )}
-              </motion.div>
+              </div>
             ))}
 
             {/* 招待スロット追加ボタン（ホストのみ、空きがある時） */}
-            {isHost && availableSlots > 0 && (
+            {isHost && (availableSlots > 0 || isInviting) && (
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={handleAddInviteSlot}
+                onClick={handleInvite}
+                disabled={isInviting}
                 className="w-full flex items-center justify-center p-3 bg-black/20 rounded-lg border border-dashed border-white/20 hover:border-blue-400/50 hover:bg-blue-500/10 cursor-pointer transition-all"
               >
                 <span className="text-sm text-white/50">
-                  + プレイヤーを招待
+                  {isInviting ? '招待コードを作成中…' : '+ プレイヤーを招待'}
                 </span>
               </motion.button>
             )}
           </div>
         </div>
 
-        {/* エラー表示 */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm"
-          >
-            {error}
-          </motion.div>
-        )}
+        {!answeringId && errorMessage}
 
         {/* アクションボタン */}
         <div className="space-y-3">
           {/* CPU追加（ホストのみ） */}
           {isHost && availableSlots > 0 && (
             <button
-              onClick={handleAddCPU}
+              onClick={addCPU}
               className="w-full py-3 px-4 bg-gradient-to-r from-gray-600 to-gray-500 hover:from-gray-500 hover:to-gray-400 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-2"
             >
               <span>🤖</span>
@@ -367,14 +268,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           {/* ゲーム開始（ホストのみ） */}
           {isHost && (
             <button
-              onClick={() => {
-                console.log('[LobbyScreen] Start game button clicked');
-                onStartGame();
-              }}
+              onClick={onStartGame}
               disabled={!canStartGame()}
               className="w-full py-4 px-4 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 disabled:from-gray-600 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold text-lg rounded-lg transition-all"
             >
-              {canStartGame() ? 'ゲーム開始' : '4人以上でゲーム開始'}
+              {canStartGame() ? 'ゲーム開始' : `あと${PLAYER_COUNT - players.length}人`}
             </button>
           )}
 
@@ -408,13 +306,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
       {/* アンサー入力モーダル */}
       <AnimatePresence>
-        {answerModalSlotId && (
+        {answeringId && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
-            onClick={() => setAnswerModalSlotId(null)}
+            onClick={() => setAnsweringId(null)}
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
@@ -439,19 +337,21 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 autoFocus
               />
 
+              {errorMessage}
+
               <div className="flex gap-3">
                 <button
-                  onClick={() => setAnswerModalSlotId(null)}
+                  onClick={() => setAnsweringId(null)}
                   className="flex-1 py-2 px-4 bg-transparent border border-white/20 hover:border-white/40 text-white/60 hover:text-white/80 rounded-lg transition-all"
                 >
                   キャンセル
                 </button>
                 <button
                   onClick={handleAcceptAnswer}
-                  disabled={!answerInput.trim() || isAccepting}
+                  disabled={!answerInput.trim()}
                   className="flex-1 py-2 px-4 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 disabled:from-gray-600 disabled:to-gray-500 disabled:cursor-not-allowed text-white font-bold rounded-lg transition-all"
                 >
-                  {isAccepting ? '接続中...' : '接続'}
+                  接続
                 </button>
               </div>
             </motion.div>

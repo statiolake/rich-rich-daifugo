@@ -1,6 +1,5 @@
 import { GameConfig } from './GameConfig';
-import { GameState, GamePhaseType, createGameState } from '../domain/game/GameState';
-import { createField } from '../domain/game/Field';
+import { GameState, GamePhaseType, advanceToNextRound, createGameState } from '../domain/game/GameState';
 import { GamePhase } from '../phase/GamePhase';
 import { SetupPhase } from '../phase/SetupPhase';
 import { ExchangePhase } from '../phase/ExchangePhase';
@@ -11,7 +10,6 @@ import { GameEventEmitter } from '../domain/events/GameEventEmitter';
 import { createPlayer } from '../domain/player/Player';
 import { PlayerController } from '../domain/player/PlayerController';
 import { PresentationRequester } from '../domain/presentation/PresentationRequester';
-import { RankAssignmentService } from '../phase/handlers/RankAssignmentService';
 
 export class GameEngine {
   private gameState: GameState;
@@ -21,6 +19,7 @@ export class GameEngine {
   private playerControllers: Map<string, PlayerController>;
   private ruleEngine: RuleEngine;
   private presentationRequester: PresentationRequester;
+  private isStopped = false;
 
   constructor(
     config: GameConfig,
@@ -38,7 +37,7 @@ export class GameEngine {
       createPlayer(pConfig.id, pConfig.name, pConfig.type)
     );
 
-    this.gameState = createGameState(players, config.ruleSettings);
+    this.gameState = createGameState(players, config.ruleSettings, config.seed);
 
     // PlayPhaseに必要な依存性を注入
     const playPhase = new PlayPhase(
@@ -55,7 +54,7 @@ export class GameEngine {
     );
 
     this.phases = new Map<GamePhaseType, GamePhase>([
-      [GamePhaseType.SETUP, new SetupPhase()],
+      [GamePhaseType.SETUP, new SetupPhase(this.presentationRequester)],
       [GamePhaseType.EXCHANGE, exchangePhase],
       [GamePhaseType.PLAY, playPhase],
       [GamePhaseType.RESULT, new ResultPhase()],
@@ -65,47 +64,39 @@ export class GameEngine {
   }
 
   /**
-   * ゲームを開始（非同期ループ）
+   * ゲームを最初のラウンドから始め、ラウンドが終わるまで進める
    */
   async start(): Promise<void> {
-    console.log('[GameEngine] Starting game...');
-    // SETUP フェーズ
-    await this.currentPhase.enter(this.gameState);
-    console.log('[GameEngine] SETUP phase completed');
-
-    // EXCHANGE フェーズに移行（2ラウンド目以降はカード交換が発生）
-    await this.transitionPhase(GamePhaseType.EXCHANGE);
-
-    // PLAY フェーズに移行
-    await this.transitionPhase(GamePhaseType.PLAY);
-
-    // game:started イベントを PlayPhase.enter() 完了後に発行
-    // これにより、ゲストはダイヤ3スタートで設定された正しい currentPlayerIndex を受け取る
-    console.log('[GameEngine] emitting game:started after PlayPhase.enter');
-    this.eventEmitter.emit('game:started', { gameState: this.getState() });
-    console.log('[GameEngine] game:started event emitted');
-
-    // ゲームループ
-    await this.runPlayLoop();
-
-    this.eventEmitter.emit('game:ended', { gameState: this.getState() });
+    await this.playRound();
   }
 
-  private async transitionPhase(nextPhaseType: GamePhaseType): Promise<void> {
-    const fromPhase = this.currentPhase.type;
+  /**
+   * 階級を引き継いで次のラウンドを始め、終わるまで進める
+   */
+  async startNextRound(): Promise<void> {
+    advanceToNextRound(this.gameState);
+    await this.playRound();
+  }
 
-    await this.currentPhase.exit(this.gameState);
+  /**
+   * 'round:started' か 'turn:completed' の時点の状態から、ラウンドが終わるまで進める
+   */
+  async resumeFrom(state: GameState): Promise<void> {
+    this.gameState = state;
+    this.emitStateUpdated();
+    if (state.phase === GamePhaseType.PLAY) {
+      this.currentPhase = this.phases.get(GamePhaseType.PLAY)!;
+      await this.runPlayLoop();
+    } else {
+      await this.playRound();
+    }
+  }
 
-    this.gameState.phase = nextPhaseType;
-    this.currentPhase = this.phases.get(nextPhaseType)!;
-
-    await this.currentPhase.enter(this.gameState);
-
-    this.eventEmitter.emit('phase:changed', {
-      from: fromPhase,
-      to: nextPhaseType,
-      gameState: this.getState(),
-    });
+  /**
+   * ゲームを打ち切る。選択待ちが解けても、それ以上は進まない
+   */
+  stop(): void {
+    this.isStopped = true;
   }
 
   getState(): Readonly<GameState> {
@@ -116,152 +107,36 @@ export class GameEngine {
     return this.ruleEngine;
   }
 
-  /**
-   * ゲスト用: 初期状態を設定
-   * ホストから受信した初期状態でGameStateを上書き
-   */
-  setInitialState(state: GameState): void {
-    this.gameState = state;
-  }
-
-  /**
-   * ゲスト用: PlayPhaseからゲームを開始
-   * ホストから初期状態を受信済みの前提で、PlayPhaseのループを開始する
-   */
-  async startFromPlayPhase(): Promise<void> {
-    // 現在のフェーズをPlayPhaseに設定
-    this.gameState.phase = GamePhaseType.PLAY;
-    this.currentPhase = this.phases.get(GamePhaseType.PLAY)!;
-
-    console.log('[Guest] Starting game from PlayPhase');
-
-    // PlayPhaseに入る（enterは呼ばない - ホスト側で既に処理済み）
-    // ゲームループを開始
+  private async playRound(): Promise<void> {
+    this.eventEmitter.emit('round:started', { gameState: this.getState() });
+    await this.enterPhase(GamePhaseType.SETUP);
+    await this.enterPhase(GamePhaseType.EXCHANGE);
+    await this.enterPhase(GamePhaseType.PLAY);
     await this.runPlayLoop();
-
-    this.eventEmitter.emit('game:ended', { gameState: this.getState() });
   }
 
-  /**
-   * イベントエミッターを取得
-   */
-  getEventEmitter(): GameEventEmitter {
-    return this.eventEmitter;
-  }
-
-  /**
-   * 次のラウンドを開始
-   * ランクを引き継いで新しいラウンドを開始する
-   */
-  async startNextRound(): Promise<void> {
-    // ラウンド数を増やす
-    this.gameState.round++;
-
-    // プレイヤーの状態をリセット（ランクは引き継ぎ）
-    for (const player of this.gameState.players) {
-      player.isFinished = false;
-      player.finishPosition = null;
-      // ランクはそのまま（都落ち等で変更されたものを含む）
-    }
-
-    // ゲーム状態をリセット（ランクや都落ち情報は維持）
-    this.resetGameStateForNextRound();
-
-    // SETUP フェーズからやり直し
-    this.gameState.phase = GamePhaseType.SETUP;
-    this.currentPhase = this.phases.get(GamePhaseType.SETUP)!;
-    await this.currentPhase.enter(this.gameState);
-
-    // EXCHANGE フェーズに移行（2ラウンド目以降なのでカード交換が発生）
-    await this.transitionPhase(GamePhaseType.EXCHANGE);
-
-    // PLAY フェーズに移行
-    await this.transitionPhase(GamePhaseType.PLAY);
-
-    // ゲームループ（startメソッドと同じロジック）
-    await this.runPlayLoop();
-
-    this.eventEmitter.emit('game:ended', { gameState: this.getState() });
-  }
-
-  /**
-   * PLAYフェーズのゲームループを実行
-   */
   private async runPlayLoop(): Promise<void> {
-    while (this.gameState.phase === GamePhaseType.PLAY) {
-      await this.currentPhase.update(this.gameState);
-
-      // フェーズ遷移チェック
-      const remainingPlayers = this.gameState.players.filter(p => !p.isFinished).length;
-      if (remainingPlayers <= 1) {
-        // 最後のプレイヤーにランクを割り当て
-        const lastPlayer = this.gameState.players.find(p => !p.isFinished);
-        if (lastPlayer) {
-          const finishedCount = this.gameState.players.filter(p => p.isFinished).length;
-          lastPlayer.isFinished = true;
-          lastPlayer.finishPosition = finishedCount + 1;
-          const rankService = new RankAssignmentService();
-          rankService.assignRank(this.gameState, lastPlayer);
-        }
-        await this.transitionPhase(GamePhaseType.RESULT);
-      }
-
-      // 状態更新イベント
-      this.eventEmitter.emit('state:updated', { gameState: this.getState() });
+    while (!this.isStopped) {
+      const nextPhase = await this.currentPhase.update(this.gameState);
+      if (this.isStopped) return;
+      if (nextPhase) break;
+      this.emitStateUpdated();
     }
+    if (this.isStopped) return;
+    await this.enterPhase(GamePhaseType.RESULT);
+    this.eventEmitter.emit('round:ended', { gameState: this.getState() });
   }
 
-  /**
-   * 次のラウンド用にゲーム状態をリセット
-   */
-  private resetGameStateForNextRound(): void {
-    // フィールドをクリア
-    this.gameState.field = createField();
-    this.gameState.discardPile = [];
+  private async enterPhase(type: GamePhaseType): Promise<void> {
+    if (this.isStopped) return;
+    await this.currentPhase.exit(this.gameState);
+    this.gameState.phase = type;
+    this.currentPhase = this.phases.get(type)!;
+    await this.currentPhase.enter(this.gameState);
+    if (!this.isStopped) this.emitStateUpdated();
+  }
 
-    // 動的ルール状態をリセット
-    this.gameState.isRevolution = false;
-    this.gameState.isElevenBack = false;
-    this.gameState.elevenBackDuration = 0;
-    this.gameState.isOmenActive = false;
-    this.gameState.isSuperRevolutionActive = false;
-    this.gameState.isReligiousRevolutionActive = false;
-    this.gameState.oddEvenRestriction = null;
-    this.gameState.isEightCutPending = false;
-    this.gameState.suitLock = null;
-    this.gameState.numberLock = false;
-    this.gameState.colorLock = null;
-    this.gameState.isReversed = false;
-    this.gameState.isTwoBack = false;
-    this.gameState.isDamianActive = false;
-    this.gameState.luckySeven = null;
-    this.gameState.parityRestriction = null;
-    this.gameState.isTenFreeActive = false;
-    this.gameState.isDoubleDigitSealActive = false;
-    this.gameState.hotMilkRestriction = null;
-    this.gameState.isArthurActive = false;
-    this.gameState.deathSentenceTarget = null;
-    this.gameState.endCountdownValue = null;
-    this.gameState.teleforceCountdown = null;
-    this.gameState.partialLockSuits = null;
-    this.gameState.excludedCards = [];
-    this.gameState.supplyAidUsed = false;
-    this.gameState.scavengingUsed = false;
-    this.gameState.guillotineClockCount = null;
-    this.gameState.passCount = 0;
-    this.gameState.isNuclearBombActive = false;
-    this.gameState.revolutionCount = 0;
-    this.gameState.miyakoOchiAttackerId = null;
-    this.gameState.isFirstTurn = true;
-    this.gameState.hasDaifugoPassedFirst = false;
-    // murahachibuTargetId は ResultPhase で設定され、SetupPhase で消費されるので保持
-
-    // 最初のプレイヤーを設定（大貧民が親になる場合がある）
-    const daihinmin = this.gameState.players.find(p => p.rank === 'DAIHINMIN');
-    if (daihinmin) {
-      this.gameState.currentPlayerIndex = this.gameState.players.indexOf(daihinmin);
-    } else {
-      this.gameState.currentPlayerIndex = 0;
-    }
+  private emitStateUpdated(): void {
+    this.eventEmitter.emit('state:updated', { gameState: this.getState() });
   }
 }

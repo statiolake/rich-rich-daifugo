@@ -1,22 +1,13 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore, GameLogEntry } from '../../store/gameStore';
 import { Suit } from '../../../core/domain/card/Card';
+import { SUIT_SYMBOLS } from '../../utils/suit';
 
 export const GameLog: React.FC = () => {
   const gameLogs = useGameStore(state => state.gameLogs);
 
   // Show only last 8 logs
   const visibleLogs = gameLogs.slice(-8);
-
-  const getSuitSymbol = (suit: string): string => {
-    switch (suit) {
-      case Suit.SPADE: return '♠';
-      case Suit.HEART: return '♥';
-      case Suit.DIAMOND: return '♦';
-      case Suit.CLUB: return '♣';
-      default: return '';
-    }
-  };
 
   const getSuitColor = (suit: string): string => {
     return suit === Suit.HEART || suit === Suit.DIAMOND ? 'text-red-400' : 'text-white';
@@ -48,7 +39,7 @@ export const GameLog: React.FC = () => {
     if (!cards || cards.length === 0) return null;
 
     return (
-      <span className="inline-flex items-center gap-0.5 ml-1">
+      <span className="inline-flex flex-wrap items-center gap-x-1 ml-1">
         {cards.map((card, idx) => {
           // ジョーカーはピエロ絵文字で表示
           if (card.rank === 'JOKER') {
@@ -60,7 +51,7 @@ export const GameLog: React.FC = () => {
           }
           return (
             <span key={idx} className={`font-bold ${getSuitColor(card.suit)}`}>
-              {card.rank}{getSuitSymbol(card.suit)}
+              {card.rank}{SUIT_SYMBOLS[card.suit]}
             </span>
           );
         })}
@@ -96,7 +87,7 @@ export const GameLog: React.FC = () => {
 
                 {/* Player name */}
                 {log.playerName && (
-                  <span className="font-bold text-white text-sm">
+                  <span className="font-bold text-white text-sm whitespace-nowrap">
                     {log.playerName}
                   </span>
                 )}
@@ -111,7 +102,7 @@ export const GameLog: React.FC = () => {
 
                 {/* Effect name badges */}
                 {log.effectNames && log.effectNames.length > 0 && (
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex flex-wrap items-center gap-1">
                     {log.effectNames.map((name, idx) => (
                       <span key={idx} className="px-1.5 py-0.5 text-xs font-bold bg-purple-500/30 text-purple-200 rounded border border-purple-400/30">
                         {name}

@@ -1,13 +1,12 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { RuleCutInData } from '../../store/cutInStore';
+import { ActiveCutIn } from '../../store/cutInStore';
 
 interface RuleCutInProps {
-  cutIns: RuleCutInData[];
-  onComplete?: (id: string) => void;
+  cutIns: ActiveCutIn[];
 }
 
-export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
-  const getSlideInVariants = (delay: number = 0) => ({
+export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns }) => {
+  const getSlideInVariants = (index: number) => ({
     initial: { x: -1000, opacity: 0, scale: 0.8, rotate: -5 },
     animate: {
       x: 0,
@@ -18,7 +17,7 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
         type: 'spring' as const,
         stiffness: 200,
         damping: 20,
-        delay: delay / 1000
+        delay: index * 0.05
       }
     },
     exit: {
@@ -30,7 +29,7 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
     }
   });
 
-  const getVariantStyles = (variant: string) => {
+  const getVariantStyles = (variant: ActiveCutIn['variant']) => {
     const styles = {
       gold: {
         color: '#ffd700',
@@ -61,15 +60,9 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
         glow: 'rgba(64, 255, 128, 0.7)',
         bg: 'rgba(10, 50, 25, 0.95)',
         band: 'from-green-800/90 via-green-500/95 to-green-800/90',
-      },
-      purple: {
-        color: '#c040ff',
-        glow: 'rgba(192, 64, 255, 0.7)',
-        bg: 'rgba(40, 10, 60, 0.95)',
-        band: 'from-purple-800/90 via-purple-500/95 to-purple-800/90',
       }
     };
-    return styles[variant as keyof typeof styles] || styles.gold;
+    return styles[variant];
   };
 
   return (
@@ -91,17 +84,16 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
       {/* カットインコンテンツ */}
       <div className="absolute inset-0">
         <AnimatePresence>
-          {cutIns.map((cutIn) => {
-            const s = getVariantStyles(cutIn.variant || 'gold');
-            const slideInVariants = getSlideInVariants(cutIn.delay || 0);
-            const verticalPos = cutIn.verticalPosition || '50%';
+          {cutIns.map((cutIn, index) => {
+            const s = getVariantStyles(cutIn.variant);
+            const slideInVariants = getSlideInVariants(index);
 
             return (
               <motion.div
                 key={cutIn.id}
                 className="absolute w-full flex items-center justify-center"
                 style={{
-                  top: verticalPos,
+                  top: `${100 / (cutIns.length + 1) * (index + 1)}%`,
                   transform: 'translateY(-50%)'
                 }}
                 initial={{ opacity: 1 }}
@@ -113,9 +105,6 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
                   initial="initial"
                   animate="animate"
                   exit="exit"
-                  onAnimationComplete={() => {
-                    setTimeout(() => onComplete?.(cutIn.id), cutIn.duration || 500);
-                  }}
                   className="w-full max-w-4xl"
                   style={{
                     filter: `drop-shadow(0 0 30px ${s.glow}) drop-shadow(0 0 60px ${s.glow})`,
@@ -198,7 +187,7 @@ export const RuleCutIn: React.FC<RuleCutInProps> = ({ cutIns, onComplete }) => {
                             `,
                           }}
                         >
-                          {cutIn.text}
+                          {cutIn.effect}！
                         </span>
                       </motion.div>
 

@@ -1,9 +1,11 @@
-import { Card } from '../../domain/card/Card';
+import { Card, Suit } from '../../domain/card/Card';
+import { handGetCards } from '../../domain/card/Hand';
 import { Player } from '../../domain/player/Player';
 import { Field, fieldIsEmpty } from '../../domain/game/Field';
 import { GameState } from '../../domain/game/GameState';
 import { RuleContext } from '../context/RuleContext';
 import { PlayValidator, ValidationResult } from '../validators/PlayValidator';
+import { canPlay } from '../candidates/PlayCandidates';
 import { TriggerEffectAnalyzer } from '../effects/TriggerEffectAnalyzer';
 
 // Re-export ValidationResult for external use
@@ -32,55 +34,57 @@ export class RuleEngine {
     field: Field,
     gameState: GameState
   ): ValidationResult {
-    // 空配列 = パス
     if (cards.length === 0) {
-      if (fieldIsEmpty(field)) {
+      // 出せるカードが1つもない人まで止めると、誰も動けなくなる
+      if (fieldIsEmpty(field) && canPlay(player, gameState, this)) {
         return { valid: false, reason: '場が空の時はパスできません' };
       }
       return { valid: true, reason: 'パス' };
     }
 
-    // プレイヤーが都落ちしたかを判定（治安維持法用）
-    // 都落ちは前回大富豪だったプレイヤーが今回1位でないと発生
-    // ここでは一時的に、現在のプレイヤーが前回の大富豪だったかをチェック
-    const isPlayerCityFallen = gameState.ruleSettings.cityFall &&
-      gameState.previousDaifugoId === player.id &&
-      gameState.cityFallOccurred;
+    if (this.mustIncludeDiamond3(player, gameState) && !cards.some(isDiamond3)) {
+      return { valid: false, reason: 'ダイヤ3スタート：最初のプレイにはダイヤ3を含める必要があります' };
+    }
 
-    // RuleContext を生成
-    const context: RuleContext = {
+    const result = this.validator.validate(player, cards, this.createContext(player, field, gameState));
+    if (!result.valid || !result.play) return result;
+
+    return { ...result, triggeredEffects: this.effectAnalyzer.analyze(result.play, gameState) };
+  }
+
+  private mustIncludeDiamond3(player: Player, gameState: GameState): boolean {
+    return gameState.ruleSettings.diamond3Start && gameState.isFirstTurn &&
+      handGetCards(player.hand).some(isDiamond3);
+  }
+
+  private createContext(player: Player, field: Field, gameState: GameState): RuleContext {
+    const { cityFall, players, previousDaifugoId } = gameState;
+    const isCityFallVictim = cityFall?.victimId === player.id;
+    return {
       isRevolution: gameState.isRevolution,
       isElevenBack: gameState.isElevenBack,
       isTwoBack: gameState.isTwoBack,
       isTenFreeActive: gameState.isTenFreeActive,
       isArthurActive: gameState.isArthurActive,
       isReligiousRevolutionActive: gameState.isReligiousRevolutionActive,
-      oddEvenRestriction: gameState.oddEvenRestriction,
-      field: field,
+      field,
       suitLock: gameState.suitLock,
       numberLock: gameState.numberLock,
+      colorLock: gameState.colorLock,
       parityRestriction: gameState.parityRestriction,
       isDoubleDigitSealActive: gameState.isDoubleDigitSealActive,
       hotMilkRestriction: gameState.hotMilkRestriction,
       partialLockSuits: gameState.partialLockSuits,
-      miyakoOchiAttackerId: gameState.miyakoOchiAttackerId,
-      previousDaifugoId: gameState.previousDaifugoId,
-      isPlayerCityFallen,
+      isCityFallVictim,
+      // 今の大富豪が自分を都落ちさせた相手のとき、先に1位を取ると相手が都落ちする
+      isRevengeFinish: isCityFallVictim && cityFall?.attackerId === previousDaifugoId &&
+        !players.some(p => p.finishPosition === 1),
       trumpRank: gameState.trumpRank,
       ruleSettings: gameState.ruleSettings,
     };
-
-    // バリデーション実行
-    const result = this.validator.validate(player, cards, context);
-
-    // valid で play がある場合、発動するエフェクトを分析
-    if (result.valid && result.play) {
-      const effects = this.effectAnalyzer.analyze(result.play, gameState);
-      if (effects.length > 0) {
-        return { ...result, triggeredEffects: effects };
-      }
-    }
-
-    return result;
   }
+}
+
+function isDiamond3(card: Card): boolean {
+  return card.suit === Suit.DIAMOND && card.rank === '3';
 }

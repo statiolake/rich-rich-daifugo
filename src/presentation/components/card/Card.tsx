@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { Card as CardType, Suit } from '../../../core/domain/card/Card';
+import { SUIT_SYMBOLS } from '../../utils/suit';
 
 interface CardProps {
   card: CardType;
@@ -11,17 +12,6 @@ interface CardProps {
 }
 
 export const Card: React.FC<CardProps> = ({ card, isSelected, onClick, className = '', isFaceUp = true, cardCount }) => {
-  const getSuitSymbol = (suit: Suit): string => {
-    switch (suit) {
-      case Suit.SPADE: return '♠';
-      case Suit.HEART: return '♥';
-      case Suit.DIAMOND: return '♦';
-      case Suit.CLUB: return '♣';
-      case Suit.JOKER: return '🃏';
-      default: return '';
-    }
-  };
-
   const getSuitColor = (suit: Suit): string => {
     switch (suit) {
       case Suit.HEART:
@@ -99,15 +89,15 @@ export const Card: React.FC<CardProps> = ({ card, isSelected, onClick, className
     >
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 py-2">
         <span className={`text-lg font-bold ${getSuitColor(card.suit)}`}>
-          {card.rank}
+          {card.rank === 'JOKER' ? '★' : card.rank}
         </span>
 
         <div className={`text-3xl ${getSuitColor(card.suit)} flex-grow flex items-center`}>
-          {getSuitSymbol(card.suit)}
+          {SUIT_SYMBOLS[card.suit]}
         </div>
 
         <span className={`text-lg font-bold ${getSuitColor(card.suit)}`}>
-          {card.rank}
+          {card.rank === 'JOKER' ? '★' : card.rank}
         </span>
       </div>
     </motion.div>

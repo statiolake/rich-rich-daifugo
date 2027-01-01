@@ -9,6 +9,18 @@ export enum Suit {
 export type Rank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' |
                    '9' | '10' | 'J' | 'Q' | 'K' | 'JOKER';
 
+export const SUITS = [Suit.SPADE, Suit.HEART, Suit.DIAMOND, Suit.CLUB] as const;
+
+/** ジョーカーを除く全ランク（弱い順） */
+export const RANKS: readonly Rank[] = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
+
+/** スートの色。ジョーカーは色を持たないので null */
+export function getSuitColor(suit: Suit): 'red' | 'black' | null {
+  if (suit === Suit.HEART || suit === Suit.DIAMOND) return 'red';
+  if (suit === Suit.SPADE || suit === Suit.CLUB) return 'black';
+  return null;
+}
+
 export interface Card {
   readonly id: string;
   readonly suit: Suit;
@@ -55,44 +67,20 @@ export class CardFactory {
 
   static createDeck(includeJokers: boolean = true): Card[] {
     const cards: Card[] = [];
-    const suits: Suit[] = [Suit.SPADE, Suit.HEART, Suit.DIAMOND, Suit.CLUB];
-    const ranks: Rank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-
-    // 各スートのカードを作成
-    for (const suit of suits) {
-      for (const rank of ranks) {
+    for (const suit of SUITS) {
+      for (const rank of RANKS) {
         cards.push(this.create(suit, rank));
       }
     }
 
-    // ジョーカーを追加（固定IDで生成）
+    // IDで区別できるよう、2枚に固定のIDを付ける
     if (includeJokers) {
-      const joker1: Card = {
-        id: 'JOKER-1',
-        suit: Suit.JOKER,
-        rank: 'JOKER',
-        strength: this.RANK_VALUES['JOKER'],
-      };
-      const joker2: Card = {
-        id: 'JOKER-2',
-        suit: Suit.JOKER,
-        rank: 'JOKER',
-        strength: this.RANK_VALUES['JOKER'],
-      };
-      cards.push(joker1);
-      cards.push(joker2);
+      cards.push(
+        { ...this.createJoker(), id: 'JOKER-1' },
+        { ...this.createJoker(), id: 'JOKER-2' },
+      );
     }
 
     return cards;
-  }
-
-  static compare(a: Card, b: Card, isRevolution: boolean): number {
-    const aStrength = isRevolution ? -a.strength : a.strength;
-    const bStrength = isRevolution ? -b.strength : b.strength;
-    return aStrength - bStrength;
-  }
-
-  static getEffectiveStrength(card: Card, isRevolution: boolean): number {
-    return isRevolution ? -card.strength : card.strength;
   }
 }

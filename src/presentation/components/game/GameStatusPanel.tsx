@@ -16,6 +16,10 @@ export const GameStatusPanel: React.FC<GameStatusPanelProps> = ({ gameState }) =
   const getPermanentStatuses = (): StatusBadge[] => {
     const statuses: StatusBadge[] = [];
 
+    if (gameState.trumpRank) {
+      statuses.push({ label: `切り札 ${gameState.trumpRank}`, icon: '👑', color: 'yellow' });
+    }
+
     if (gameState.isRevolution) {
       statuses.push({ label: '革命', icon: '⚔️', color: 'red' });
     }

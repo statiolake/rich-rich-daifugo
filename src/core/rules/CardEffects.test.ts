@@ -41,6 +41,8 @@ describe('CardEffects - 特殊カードの効果', () => {
       const gameState = createGameState([player1, player2], {
         ...DEFAULT_RULE_SETTINGS,
         eightCut: true,
+        dokan: false, // Kを出した時点で場と手札の合計がどちらも13になり、先に上がってしまう
+        yagiriNoWatashi: false,
         forbiddenFinish: false,
         kingPastor: false,  // キング牧師を無効化（このテストは8切りのみテスト）
         reKing: false,      // Re:KINGを無効化（このテストは8切りのみテスト）
@@ -141,6 +143,7 @@ describe('CardEffects - 特殊カードの効果', () => {
         ...DEFAULT_RULE_SETTINGS,
         freemason: false,  // フリーメイソンを無効化（このテストは革命のみテスト）
         sixCut: false,     // 6切りを無効化（革命中のカットを防ぐ）
+        deathSentence: false, // 4x4で指名された人がパスで敗北し、場が流れる前に終わる
       });
       gameState.phase = GamePhaseType.PLAY;
       gameState.currentPlayerIndex = 0;

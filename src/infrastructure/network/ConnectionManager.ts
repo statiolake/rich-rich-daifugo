@@ -7,26 +7,20 @@
 
 import { WebRTCConnection, ConnectionEventHandlers } from './WebRTCConnection';
 import {
-  NetworkMessage,
   HostMessage,
   GuestMessage,
-  NetworkPlayer,
   ConnectionState,
 } from './NetworkProtocol';
 
 export interface ConnectionInfo {
   connection: WebRTCConnection;
   playerId: string | null; // JOIN後に設定
-  playerName: string | null;
-  state: ConnectionState;
 }
 
 export interface ConnectionManagerEventHandlers {
-  onGuestConnected?: (connectionId: string) => void;
   onGuestDisconnected?: (connectionId: string, playerId: string | null) => void;
   onGuestMessage?: (connectionId: string, message: GuestMessage) => void;
   onHostMessage?: (message: HostMessage) => void;
-  onHostDisconnected?: () => void;
   onStateChange?: (state: ConnectionState) => void;
 }
 
@@ -58,12 +52,9 @@ export class HostConnectionManager {
       onStateChange: (state) => {
         const info = this.connections.get(connectionId);
         if (info) {
-          info.state = state;
-          if (state === 'connected') {
-            this.handlers.onGuestConnected?.(connectionId);
-          } else if (state === 'disconnected') {
-            this.handlers.onGuestDisconnected?.(connectionId, info.playerId);
+          if (state === 'disconnected') {
             this.connections.delete(connectionId);
+            this.handlers.onGuestDisconnected?.(connectionId, info.playerId);
           }
         }
       },
@@ -77,8 +68,6 @@ export class HostConnectionManager {
     this.connections.set(connectionId, {
       connection,
       playerId: null,
-      playerName: null,
-      state: 'connecting',
     });
 
     const offer = await connection.createOffer();
@@ -100,11 +89,10 @@ export class HostConnectionManager {
   /**
    * ゲストにプレイヤーIDを割り当て
    */
-  assignPlayerId(connectionId: string, playerId: string, playerName: string): void {
+  assignPlayerId(connectionId: string, playerId: string): void {
     const info = this.connections.get(connectionId);
     if (info) {
       info.playerId = playerId;
-      info.playerName = playerName;
     }
   }
 
@@ -131,17 +119,6 @@ export class HostConnectionManager {
   }
 
   /**
-   * すべての接続中ゲストにメッセージをブロードキャスト
-   */
-  broadcast(message: HostMessage): void {
-    for (const [, info] of this.connections) {
-      if (info.connection.isConnected()) {
-        info.connection.send(message);
-      }
-    }
-  }
-
-  /**
    * 接続情報からプレイヤーIDを取得
    */
   getPlayerIdByConnectionId(connectionId: string): string | null {
@@ -161,31 +138,14 @@ export class HostConnectionManager {
   }
 
   /**
-   * 接続中のゲスト一覧を取得
-   */
-  getConnectedGuests(): NetworkPlayer[] {
-    const guests: NetworkPlayer[] = [];
-    for (const [, info] of this.connections) {
-      if (info.connection.isConnected() && info.playerId && info.playerName) {
-        guests.push({
-          id: info.playerId,
-          name: info.playerName,
-          type: 'GUEST',
-          isConnected: true,
-        });
-      }
-    }
-    return guests;
-  }
-
-  /**
    * 特定のゲスト接続を切断
    */
   disconnectGuest(connectionId: string): void {
     const info = this.connections.get(connectionId);
     if (info) {
-      info.connection.close();
+      // 先に外して、自分から切ったものを相手の切断として知らせないようにする
       this.connections.delete(connectionId);
+      info.connection.close();
     }
   }
 
@@ -193,30 +153,7 @@ export class HostConnectionManager {
    * すべての接続を閉じる
    */
   closeAll(): void {
-    for (const [, info] of this.connections) {
-      info.connection.close();
-    }
-    this.connections.clear();
-  }
-
-  /**
-   * 接続数を取得
-   */
-  getConnectionCount(): number {
-    return this.connections.size;
-  }
-
-  /**
-   * 接続中のゲスト数を取得
-   */
-  getConnectedCount(): number {
-    let count = 0;
-    for (const [, info] of this.connections) {
-      if (info.connection.isConnected()) {
-        count++;
-      }
-    }
-    return count;
+    for (const connectionId of [...this.connections.keys()]) this.disconnectGuest(connectionId);
   }
 }
 
@@ -236,38 +173,30 @@ export class GuestConnectionManager {
   }
 
   /**
-   * 現在の接続状態を取得
-   */
-  getState(): ConnectionState {
-    return this.state;
-  }
-
-  /**
    * ホストのオファーを受け入れてアンサーを生成
    */
   async acceptOfferFromHost(offer: string): Promise<string> {
-    this.connection = new WebRTCConnection();
+    this.close();
+    const connection = new WebRTCConnection();
+    this.connection = connection;
 
     const connectionHandlers: ConnectionEventHandlers = {
       onMessage: (message) => {
         this.handlers.onHostMessage?.(message as HostMessage);
       },
       onStateChange: (state) => {
+        // 自分から閉じた接続や、やり直す前の接続のものは無視する
+        if (this.connection !== connection) return;
         this.state = state;
         this.handlers.onStateChange?.(state);
-        if (state === 'disconnected') {
-          this.handlers.onHostDisconnected?.();
-        }
       },
       onError: (error) => {
         console.error(`[GuestConnectionManager] Connection error:`, error);
       },
     };
 
-    this.connection.setHandlers(connectionHandlers);
-
-    const answer = await this.connection.acceptOffer(offer);
-    return answer;
+    connection.setHandlers(connectionHandlers);
+    return connection.acceptOffer(offer);
   }
 
   /**
@@ -283,20 +212,12 @@ export class GuestConnectionManager {
   }
 
   /**
-   * 接続が有効かどうか
-   */
-  isConnected(): boolean {
-    return this.connection?.isConnected() ?? false;
-  }
-
-  /**
    * 接続を閉じる
    */
   close(): void {
-    if (this.connection) {
-      this.connection.close();
-      this.connection = null;
-    }
+    const connection = this.connection;
+    this.connection = null;
+    connection?.close();
     this.state = 'disconnected';
   }
 }

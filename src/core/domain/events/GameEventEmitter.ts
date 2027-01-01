@@ -5,5 +5,5 @@
  * EventBusなど任意のイベント通知機構を実装できる
  */
 export interface GameEventEmitter {
-  emit<T = any>(event: string, data: T): void;
+  emit<T>(event: string, data: T): void;
 }

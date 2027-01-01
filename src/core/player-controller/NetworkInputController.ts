@@ -1,259 +1,138 @@
-/**
- * ネットワーク入力コントローラー
- *
- * ゲスト側GameEngineで使用。
- * ホストから受信したACTION_PERFORMEDメッセージを待機し、
- * その内容をGameEngineに返す。
- *
- * すべての選択は必ずキューから取り出す方式で統一。
- * データレースを避けるため、キューが空の場合は追加されるまでawaitする。
- *
- * Core層に属し、CoreAction型を使用する。
- * ネットワークプロトコル形式（PlayerAction）からの変換は呼び出し元で行う。
- */
-
-import { Card } from '../domain/card/Card';
+import { Card, RANKS, Rank } from '../domain/card/Card';
 import { Player } from '../domain/player/Player';
 import { PlayerController, Validator } from '../domain/player/PlayerController';
 import { CoreAction } from '../domain/player/CoreAction';
 
-// カードIDからCardオブジェクトを解決するための関数型
-type CardResolver = (cardIds: string[]) => Card[];
-
-// 待機中のリゾルバ（キューにアクションが追加されたときに呼ばれる）
-type QueueWaiter = () => void;
-
+/**
+ * ネットワーク越しに届いた選択を、届いた順に返すコントローラー
+ *
+ * 届いた選択は、画面での操作と同じように検証する。今の場面でできない選択が届いたら、
+ * 溜まっている選択をすべて捨てて onRejected を呼び、次に届くものを待つ。
+ */
 export class NetworkInputController implements PlayerController {
-  private playerId: string;
-  private actionQueue: CoreAction[] = [];
-  private queueWaiters: QueueWaiter[] = [];
-  private cardResolver: CardResolver | null = null;
-
-  constructor(playerId: string) {
-    this.playerId = playerId;
-  }
+  private actions: CoreAction[] = [];
+  private substitute: PlayerController | null = null;
+  private wake: (() => void) | null = null;
 
   /**
-   * カード解決関数を設定（GameEngine初期化時に呼ばれる）
+   * @param getHand このコントローラーが担当するプレイヤーの、今の手札
    */
-  setCardResolver(resolver: CardResolver): void {
-    this.cardResolver = resolver;
+  constructor(
+    private getHand: () => readonly Card[],
+    private onRejected: () => void
+  ) {}
+
+  /** 届いた選択を渡す */
+  receive(...actions: CoreAction[]): void {
+    this.actions.push(...actions);
+    this.resume();
   }
 
-  /**
-   * ホストからACTION_PERFORMEDを受信した時に呼ばれる
-   * キューに追加し、待機中のリゾルバがあれば通知する
-   * 呼び出し元でPlayerAction→CoreActionへの変換を行ってから渡すこと
-   */
-  onActionReceived(action: CoreAction): void {
-    console.log(`[NetworkInputController:${this.playerId}] onActionReceived:`, action.type);
-
-    // キューに追加
-    this.actionQueue.push(action);
-    console.log(`[NetworkInputController:${this.playerId}] Action queued. Queue size: ${this.actionQueue.length}`);
-
-    // 待機中のリゾルバがあれば通知
-    if (this.queueWaiters.length > 0) {
-      const waiter = this.queueWaiters.shift()!;
-      console.log(`[NetworkInputController:${this.playerId}] Notifying waiter`);
-      waiter();
-    }
+  /** まだ使われていない選択を捨てる */
+  discardPending(): void {
+    this.actions = [];
   }
 
-  /**
-   * 指定されたタイプのアクションがキューに追加されるまで待機し、取り出す
-   */
-  private async waitForAction(actionType: string): Promise<CoreAction> {
-    console.log(`[NetworkInputController:${this.playerId}] waitForAction:`, actionType);
-
-    // キューに該当タイプのアクションがあるか確認
-    const existingIndex = this.actionQueue.findIndex(a => a.type === actionType);
-    if (existingIndex !== -1) {
-      const action = this.actionQueue.splice(existingIndex, 1)[0];
-      console.log(`[NetworkInputController:${this.playerId}] Found in queue:`, actionType);
-      return action;
-    }
-
-    // なければ追加されるまで待機
-    console.log(`[NetworkInputController:${this.playerId}] Waiting for:`, actionType);
-
-    return new Promise((resolve) => {
-      const checkQueue = () => {
-        const index = this.actionQueue.findIndex(a => a.type === actionType);
-        if (index !== -1) {
-          const action = this.actionQueue.splice(index, 1)[0];
-          console.log(`[NetworkInputController:${this.playerId}] Got from queue:`, actionType);
-          resolve(action);
-        } else {
-          // まだないので再度待機
-          this.queueWaiters.push(checkQueue);
-        }
-      };
-
-      this.queueWaiters.push(checkQueue);
-    });
+  /** 届いている選択を使い切ったあとは、substitute に選ばせる。いま待っている選択にも効く */
+  handOverTo(substitute: PlayerController): void {
+    this.substitute = substitute;
+    this.resume();
   }
 
-  /**
-   * キューにアクションがあるかどうか
-   */
-  hasQueuedActions(): boolean {
-    return this.actionQueue.length > 0;
+  chooseCardsInHand(validator: Validator, prompt?: string): Promise<Card[]> {
+    return this.next(
+      action => {
+        const cards = this.findCards(action, this.getHand());
+        return cards && validator.validate(cards).valid ? cards : undefined;
+      },
+      controller => controller.chooseCardsInHand(validator, prompt)
+    );
   }
 
-  // --- PlayerController インターフェース実装 ---
+  chooseCardsFromDiscard(discardPile: Card[], maxCount: number, prompt: string): Promise<Card[]> {
+    return this.next(
+      action => this.findCards(action, discardPile, maxCount),
+      controller => controller.chooseCardsFromDiscard(discardPile, maxCount, prompt)
+    );
+  }
 
-  async chooseCardsInHand(validator: Validator, prompt?: string): Promise<Card[]> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCardsInHand called`);
+  chooseCardsFromOpponentHand(cards: Card[], maxCount: number, prompt: string): Promise<Card[]> {
+    return this.next(
+      action => this.findCards(action, cards, maxCount),
+      controller => controller.chooseCardsFromOpponentHand(cards, maxCount, prompt)
+    );
+  }
 
-    const action = await this.waitForAction('CARD_SELECTION');
+  choosePlayer(players: Player[], prompt: string): Promise<Player> {
+    return this.next(
+      action => action.type === 'PLAYER_SELECTION' ? players.find(p => p.id === action.playerId) : undefined,
+      controller => controller.choosePlayer(players, prompt)
+    );
+  }
 
-    if (action.type === 'CARD_SELECTION') {
-      if (action.isPass || action.cardIds.length === 0) {
-        return [];
-      } else if (this.cardResolver) {
-        return this.cardResolver(action.cardIds);
+  chooseCardRank(prompt: string): Promise<Rank> {
+    return this.next(
+      action => action.type === 'RANK_SELECTION' && (action.rank === 'JOKER' || RANKS.includes(action.rank))
+        ? action.rank : undefined,
+      controller => controller.chooseCardRank(prompt)
+    );
+  }
+
+  choosePlayerOrder(players: Player[], prompt: string): Promise<Player[]> {
+    return this.next(
+      action => action.type === 'PLAYER_ORDER' ? pickByIds(action.playerIds, players, players.length) : undefined,
+      controller => controller.choosePlayerOrder(players, prompt)
+    );
+  }
+
+  chooseCountdownValue(min: number, max: number, prompt: string): Promise<number> {
+    return this.next(
+      action => action.type === 'COUNTDOWN_VALUE' && Number.isInteger(action.value) &&
+        action.value >= min && action.value <= max ? action.value : undefined,
+      controller => controller.chooseCountdownValue(min, max, prompt)
+    );
+  }
+
+  confirm(prompt: string): Promise<boolean> {
+    return this.next(
+      action => action.type === 'CONFIRM' ? action.accepted === true : undefined,
+      controller => controller.confirm(prompt)
+    );
+  }
+
+  /** @param interpret 今の場面でできない選択なら undefined を返す */
+  private async next<T>(
+    interpret: (action: CoreAction) => T | undefined,
+    askSubstitute: (controller: PlayerController) => Promise<T>
+  ): Promise<T> {
+    for (;;) {
+      const action = this.actions.shift();
+      if (action) {
+        const result = interpret(action);
+        if (result !== undefined) return result;
+        this.discardPending();
+        this.onRejected();
+      } else if (this.substitute) {
+        return askSubstitute(this.substitute);
       } else {
-        console.error('[NetworkInputController] No card resolver set');
-        return [];
+        await new Promise<void>(resolve => { this.wake = resolve; });
       }
     }
-
-    return [];
   }
 
-  async chooseRankForQueenBomber(): Promise<string> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseRankForQueenBomber called`);
-
-    const action = await this.waitForAction('RANK_SELECTION');
-
-    if (action.type === 'RANK_SELECTION') {
-      return action.rank;
-    }
-
-    return '3'; // デフォルト
+  private resume(): void {
+    this.wake?.();
+    this.wake = null;
   }
 
-  async chooseCardsFromDiscard(discardPile: Card[], maxCount: number, prompt: string): Promise<Card[]> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCardsFromDiscard called`);
-
-    const action = await this.waitForAction('CARD_SELECTION');
-
-    if (action.type === 'CARD_SELECTION') {
-      if (action.cardIds.length === 0) {
-        return [];
-      } else {
-        return action.cardIds
-          .map(id => discardPile.find(c => c.id === id))
-          .filter((c): c is Card => c !== undefined);
-      }
-    }
-
-    return [];
+  private findCards(action: CoreAction, from: readonly Card[], maxCount = from.length): Card[] | undefined {
+    if (action.type !== 'CARD_SELECTION' || action.cardIds.length > maxCount) return undefined;
+    return pickByIds(action.cardIds, from, action.cardIds.length);
   }
+}
 
-  async chooseCardsForExchange(handCards: Card[], exactCount: number, prompt: string): Promise<Card[]> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCardsForExchange called`);
-
-    const action = await this.waitForAction('CARD_EXCHANGE');
-
-    if (action.type === 'CARD_EXCHANGE') {
-      return action.cardIds
-        .map(id => handCards.find(c => c.id === id))
-        .filter((c): c is Card => c !== undefined);
-    }
-
-    return [];
-  }
-
-  async choosePlayerForBlackMarket(
-    playerIds: string[],
-    playerNames: Map<string, string>,
-    prompt: string
-  ): Promise<string> {
-    console.log(`[NetworkInputController:${this.playerId}] choosePlayerForBlackMarket called`);
-
-    const action = await this.waitForAction('PLAYER_SELECTION');
-
-    if (action.type === 'PLAYER_SELECTION') {
-      return action.targetPlayerId;
-    }
-
-    return playerIds[0] || ''; // デフォルト
-  }
-
-  async chooseCardsFromOpponentHand(cards: Card[], maxCount: number, prompt: string): Promise<Card[]> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCardsFromOpponentHand called`);
-
-    const action = await this.waitForAction('CARD_SELECTION');
-
-    if (action.type === 'CARD_SELECTION') {
-      if (action.cardIds.length === 0) {
-        return [];
-      } else {
-        return action.cardIds
-          .map(id => cards.find(c => c.id === id))
-          .filter((c): c is Card => c !== undefined);
-      }
-    }
-
-    return [];
-  }
-
-  async choosePlayer(players: Player[], prompt: string): Promise<Player | null> {
-    console.log(`[NetworkInputController:${this.playerId}] choosePlayer called`);
-
-    const action = await this.waitForAction('PLAYER_SELECTION');
-
-    if (action.type === 'PLAYER_SELECTION') {
-      return players.find(p => p.id === action.targetPlayerId) || null;
-    }
-
-    return null;
-  }
-
-  async chooseCardRank(prompt: string): Promise<string> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCardRank called`);
-
-    const action = await this.waitForAction('RANK_SELECTION');
-
-    if (action.type === 'RANK_SELECTION') {
-      return action.rank;
-    }
-
-    return '3'; // デフォルト
-  }
-
-  async choosePlayerOrder(players: Player[], prompt: string): Promise<Player[] | null> {
-    console.log(`[NetworkInputController:${this.playerId}] choosePlayerOrder called`);
-
-    const action = await this.waitForAction('PLAYER_ORDER');
-
-    if (action.type === 'PLAYER_ORDER') {
-      // playerIdsの順序に従ってplayersを並び替え
-      const orderedPlayers: Player[] = [];
-      for (const playerId of action.playerIds) {
-        const player = players.find(p => p.id === playerId);
-        if (player) {
-          orderedPlayers.push(player);
-        }
-      }
-      return orderedPlayers.length > 0 ? orderedPlayers : null;
-    }
-
-    return null;
-  }
-
-  async chooseCountdownValue(min: number, max: number): Promise<number> {
-    console.log(`[NetworkInputController:${this.playerId}] chooseCountdownValue called`);
-
-    const action = await this.waitForAction('COUNTDOWN_VALUE');
-
-    if (action.type === 'COUNTDOWN_VALUE') {
-      // min/max範囲内に収める
-      return Math.max(min, Math.min(max, action.value));
-    }
-
-    return min; // デフォルト
-  }
+/** ids の順に取り出す。重複や見つからないものがあって count 個にならなければ undefined */
+function pickByIds<T extends { id: string }>(ids: string[], items: readonly T[], count: number): T[] | undefined {
+  const picked = [...new Set(ids)].flatMap(id => items.find(item => item.id === id) ?? []);
+  return picked.length === count && ids.length === count ? picked : undefined;
 }

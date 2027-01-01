@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { RuleEngine } from './base/RuleEngine';
-import { CardFactory, Suit } from '../domain/card/Card';
+import { Card, CardFactory, Suit } from '../domain/card/Card';
 import { createPlayer, PlayerType } from '../domain/player/Player';
 import { createField, fieldAddPlay } from '../domain/game/Field';
 import { DEFAULT_RULE_SETTINGS } from '../domain/game/RuleSettings';
-import { createGameState } from '../domain/game/GameState';
-import { PlayType, PlayAnalyzer } from '../domain/card/Play';
+import { GameState, createGameState } from '../domain/game/GameState';
+import { PlayType } from '../domain/card/Play';
 import { handAdd } from '../domain/card/Hand';
 
 describe('Rule Settings - ON/OFF Functionality', () => {
@@ -152,87 +152,10 @@ describe('Rule Settings - ON/OFF Functionality', () => {
     });
   });
 
-  describe('Effect Preview Logic (simulating HumanControl getEffects)', () => {
-    // HumanControl.tsxのgetEffects()ロジックをシミュレート
-    const getEffects = (
-      selectedCards: any[],
-      gameState: any,
-      humanPlayer: any,
-      canPlaySelected: boolean
-    ): string[] => {
-      if (!canPlaySelected || selectedCards.length === 0) return [];
-
-      const play = PlayAnalyzer.analyze(selectedCards);
-      if (!play) return [];
-
-      const effects: string[] = [];
-      const ruleSettings = gameState.ruleSettings;
-
-      // 革命判定 - 大革命が優先、通常革命はその次
-      const isGreatRevolution = ruleSettings.greatRevolution &&
-        play.type === PlayType.QUAD && play.cards.every((card: any) => card.rank === '2');
-
-      if (isGreatRevolution) {
-        effects.push('大革命＋即勝利');
-      } else {
-        // 通常革命判定（4枚QUAD または 5枚以上STAIR）
-        const isBasicRevolution =
-          play.type === PlayType.QUAD ||
-          (play.type === PlayType.STAIR && play.cards.length >= 5);
-        if (isBasicRevolution) {
-          effects.push(gameState.isRevolution ? '革命終了' : '革命');
-        }
-      }
-
-      // イレブンバック判定
-      if (play.cards.some((card: any) => card.rank === 'J')) {
-        effects.push(gameState.isElevenBack ? 'イレブンバック解除' : 'イレブンバック');
-      }
-
-      // 8切り判定
-      if (ruleSettings.eightCut && play.cards.some((card: any) => card.rank === '8')) {
-        effects.push('8切り');
-      }
-
-      // 救急車判定（9x2）
-      if (ruleSettings.ambulance && play.type === PlayType.PAIR && play.cards.every((card: any) => card.rank === '9')) {
-        effects.push('救急車');
-      }
-
-      // ろくろ首判定（6x2）
-      if (ruleSettings.rokurokubi && play.type === PlayType.PAIR && play.cards.every((card: any) => card.rank === '6')) {
-        effects.push('ろくろ首');
-      }
-
-      // エンペラー判定（4種マーク連番）
-      if (ruleSettings.emperor && play.type === PlayType.STAIR && play.cards.length === 4) {
-        const suits = new Set(play.cards.map((card: any) => card.suit));
-        if (suits.size === 4) {
-          effects.push(gameState.isRevolution ? 'エンペラー終了' : 'エンペラー');
-        }
-      }
-
-      // クーデター判定（9x3）
-      if (ruleSettings.coup && play.type === PlayType.TRIPLE && play.cards.every((card: any) => card.rank === '9')) {
-        effects.push(gameState.isRevolution ? 'クーデター終了' : 'クーデター');
-      }
-
-      // 大革命判定は上記の革命判定ロジックに統合されています
-
-      // 砂嵐判定（3x3）
-      if (ruleSettings.sandstorm && play.type === PlayType.TRIPLE && play.cards.every((card: any) => card.rank === '3')) {
-        effects.push('砂嵐');
-      }
-
-      // スぺ3返し判定
-      const fieldPlay = gameState.field.getCurrentPlay();
-      if (ruleSettings.spadeThreeReturn && play.type === PlayType.SINGLE && selectedCards.length === 1 &&
-          selectedCards[0].rank === '3' && selectedCards[0].suit === 'SPADE' &&
-          fieldPlay && fieldPlay.cards.length === 1 && fieldPlay.cards[0].rank === 'JOKER') {
-        effects.push('スぺ3返し');
-      }
-
-      return effects;
+  describe('発動する効果のプレビュー', () => {
+    const getEffects = (selectedCards: Card[], gameState: GameState): readonly string[] => {
+      const result = new RuleEngine().validate(gameState.players[0], selectedCards, gameState.field, gameState);
+      return (result.valid && result.triggeredEffects) || [];
     };
 
     describe('8切り preview', () => {
@@ -241,9 +164,9 @@ describe('Rule Settings - ON/OFF Functionality', () => {
         const card8 = CardFactory.create(Suit.SPADE, '8');
         handAdd(player.hand, [card8]);
 
-        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, eightCut: true });
+        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, forbiddenFinish: false, eightCut: true });
 
-        const effects = getEffects([card8], gameState, player, true);
+        const effects = getEffects([card8], gameState);
 
         expect(effects).toContain('8切り');
       });
@@ -253,9 +176,9 @@ describe('Rule Settings - ON/OFF Functionality', () => {
         const card8 = CardFactory.create(Suit.SPADE, '8');
         handAdd(player.hand, [card8]);
 
-        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, eightCut: false });
+        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, forbiddenFinish: false, eightCut: false });
 
-        const effects = getEffects([card8], gameState, player, true);
+        const effects = getEffects([card8], gameState);
 
         expect(effects).not.toContain('8切り');
       });
@@ -271,7 +194,7 @@ describe('Rule Settings - ON/OFF Functionality', () => {
 
         const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, sandstorm: true });
 
-        const effects = getEffects([card3_1, card3_2, card3_3], gameState, player, true);
+        const effects = getEffects([card3_1, card3_2, card3_3], gameState);
 
         expect(effects).toContain('砂嵐');
       });
@@ -285,7 +208,7 @@ describe('Rule Settings - ON/OFF Functionality', () => {
 
         const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, sandstorm: false });
 
-        const effects = getEffects([card3_1, card3_2, card3_3], gameState, player, true);
+        const effects = getEffects([card3_1, card3_2, card3_3], gameState);
 
         expect(effects).not.toContain('砂嵐');
       });
@@ -303,7 +226,7 @@ describe('Rule Settings - ON/OFF Functionality', () => {
 
         const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, ambulance: true });
 
-        const effects = getEffects([card9_1, card9_2], gameState, player, true);
+        const effects = getEffects([card9_1, card9_2], gameState);
 
         expect(effects).toContain('救急車');
       });
@@ -316,7 +239,7 @@ describe('Rule Settings - ON/OFF Functionality', () => {
 
         const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, ambulance: false });
 
-        const effects = getEffects([card9_1, card9_2], gameState, player, true);
+        const effects = getEffects([card9_1, card9_2], gameState);
 
         expect(effects).not.toContain('救急車');
       });
@@ -331,9 +254,9 @@ describe('Rule Settings - ON/OFF Functionality', () => {
         const card2_4 = CardFactory.create(Suit.CLUB, '2');
         handAdd(player.hand, [card2_1, card2_2, card2_3, card2_4]);
 
-        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, greatRevolution: true });
+        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, forbiddenFinish: false, greatRevolution: true });
 
-        const effects = getEffects([card2_1, card2_2, card2_3, card2_4], gameState, player, true);
+        const effects = getEffects([card2_1, card2_2, card2_3, card2_4], gameState);
 
         expect(effects).toContain('大革命＋即勝利');
       });
@@ -346,9 +269,9 @@ describe('Rule Settings - ON/OFF Functionality', () => {
         const card2_4 = CardFactory.create(Suit.CLUB, '2');
         handAdd(player.hand, [card2_1, card2_2, card2_3, card2_4]);
 
-        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, greatRevolution: false });
+        const gameState = createGameState([player], { ...DEFAULT_RULE_SETTINGS, forbiddenFinish: false, greatRevolution: false });
 
-        const effects = getEffects([card2_1, card2_2, card2_3, card2_4], gameState, player, true);
+        const effects = getEffects([card2_1, card2_2, card2_3, card2_4], gameState);
 
         expect(effects).not.toContain('大革命＋即勝利');
         // ただし通常の革命は表示される
@@ -630,17 +553,8 @@ describe('Rule Settings - ON/OFF Functionality', () => {
       gameState.field = field;
       gameState.isRevolution = true;
 
-      // ♠7が革命中でもJokerに勝てないかチェック
-      // 革命中は強さが反転するので、Jokerの実効強さは-14、ブラックセブンの実効強さは-13.5
-      // -13.5 > -14 なのでJokerに勝てる...が、これは正しくない
-      // Jokerは常に最強なので、この場合は特殊な処理が必要かもしれない
-      // 現状の実装では、ブラックセブン(13.5)は革命中に-13.5になり、Joker(-14)より強いので勝てる
-      // 実際にはJokerは特別なので、この挙動が意図通りかどうか確認が必要
       const result = ruleEngine.validate(player, [spadeSeven], field, gameState);
-      // 現在の実装ではブラックセブンは革命中にJokerに勝てる（強さ比較上）
-      // これは仕様通りかどうか要確認だが、テストとしては現状の挙動を確認
-      expect(result.valid).toBe(true);
-      expect(result.reason).toBe('ブラックセブン');
+      expect(result.valid).toBe(false);
     });
   });
 

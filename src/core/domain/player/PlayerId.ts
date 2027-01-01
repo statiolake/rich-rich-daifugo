@@ -12,10 +12,3 @@ export type PlayerId = string & { readonly __brand: 'PlayerId' };
 export function createPlayerId(value: string): PlayerId {
   return value as PlayerId;
 }
-
-/**
- * PlayerId が等しいかどうかを比較
- */
-export function playerIdEquals(a: PlayerId, b: PlayerId): boolean {
-  return a === b;
-}

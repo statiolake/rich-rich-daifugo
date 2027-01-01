@@ -7,8 +7,6 @@
 
 import {
   NetworkMessage,
-  serializeMessage,
-  deserializeMessage,
   ConnectionState,
   PROTOCOL_VERSION,
 } from './NetworkProtocol';
@@ -29,6 +27,21 @@ export interface SignalingData {
   sdp: RTCSessionDescriptionInit;
   candidates: RTCIceCandidateInit[];
   version: string;
+}
+
+/** @throws コードが壊れているか、相手のバージョンが違うとき。message は画面に出せる */
+function decodeSignalingData(code: string, type: 'offer' | 'answer'): SignalingData {
+  let data: SignalingData | null;
+  try {
+    data = JSON.parse(atob(code.trim()));
+  } catch {
+    data = null;
+  }
+  if (data?.sdp?.type !== type) throw new Error('コードが正しくありません。全体をコピーできているか確かめてください');
+  if (data.version !== PROTOCOL_VERSION) {
+    throw new Error('相手とゲームのバージョンが違います。両方でページを再読み込みしてください');
+  }
+  return data;
 }
 
 /**
@@ -95,10 +108,7 @@ export class WebRTCConnection {
     // ICE候補が見つかったらリストに追加
     pc.onicecandidate = (event) => {
       if (event.candidate) {
-        console.log(`[WebRTC] ICE candidate: ${event.candidate.candidate}`);
         this.iceCandidates.push(event.candidate.toJSON());
-      } else {
-        console.log(`[WebRTC] ICE gathering complete, total candidates: ${this.iceCandidates.length}`);
       }
     };
 
@@ -106,19 +116,14 @@ export class WebRTCConnection {
     // 注意: 'connected'状態への遷移はDataChannelのonopenで行う
     // PeerConnectionのconnectedはDataChannelが開く前に発火するため
     pc.onconnectionstatechange = () => {
-      console.log(`[WebRTC] Connection state: ${pc.connectionState}`);
-      switch (pc.connectionState) {
-        case 'disconnected':
-        case 'failed':
-        case 'closed':
-          this.setState('disconnected');
-          break;
+      // 'disconnected' は一時的な途切れで、自然に戻ることがある
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        this.setState('disconnected');
       }
     };
 
     // ICE接続状態の変化を監視
     pc.oniceconnectionstatechange = () => {
-      console.log(`[WebRTC] ICE state: ${pc.iceConnectionState}`);
     };
 
     return pc;
@@ -131,12 +136,10 @@ export class WebRTCConnection {
     this.dataChannel = channel;
 
     channel.onopen = () => {
-      console.log(`[WebRTC] DataChannel opened`);
       this.setState('connected');
     };
 
     channel.onclose = () => {
-      console.log(`[WebRTC] DataChannel closed`);
       this.setState('disconnected');
     };
 
@@ -147,7 +150,7 @@ export class WebRTCConnection {
 
     channel.onmessage = (event) => {
       try {
-        const message = deserializeMessage(event.data);
+        const message = JSON.parse(event.data) as NetworkMessage;
         this.handlers.onMessage?.(message);
       } catch (error) {
         console.error(`[WebRTC] Failed to parse message:`, error);
@@ -166,7 +169,6 @@ export class WebRTCConnection {
       }
 
       const timeout = setTimeout(() => {
-        console.log(`[WebRTC] ICE gathering timeout, proceeding with collected candidates`);
         resolve();
       }, ICE_GATHERING_TIMEOUT);
 
@@ -231,13 +233,7 @@ export class WebRTCConnection {
     this.iceCandidates = [];
 
     try {
-      // オファーをデコード
-      const signalingData: SignalingData = JSON.parse(atob(offerBase64));
-
-      // バージョンチェック
-      if (signalingData.version !== PROTOCOL_VERSION) {
-        console.warn(`[WebRTC] Protocol version mismatch: ${signalingData.version} vs ${PROTOCOL_VERSION}`);
-      }
+      const signalingData = decodeSignalingData(offerBase64, 'offer');
 
       this.peerConnection = this.initPeerConnection();
 
@@ -285,10 +281,10 @@ export class WebRTCConnection {
       throw new Error('No pending offer');
     }
 
-    try {
-      // アンサーをデコード
-      const signalingData: SignalingData = JSON.parse(atob(answerBase64));
+    // 貼り間違いなら接続を残し、もう一度貼れるようにする
+    const signalingData = decodeSignalingData(answerBase64, 'answer');
 
+    try {
       // リモートのSDPを設定
       await this.peerConnection.setRemoteDescription(signalingData.sdp);
 
@@ -321,7 +317,7 @@ export class WebRTCConnection {
     }
 
     try {
-      const data = serializeMessage(message);
+      const data = JSON.stringify(message);
       this.dataChannel.send(data);
     } catch (error) {
       console.error(`[WebRTC] Failed to send message:`, error);
