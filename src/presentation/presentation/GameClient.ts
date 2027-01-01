@@ -1,5 +1,6 @@
 import { LocalClient } from '../../application/services/GameSession';
 import { GameState } from '../../core/domain/game/GameState';
+import { Player } from '../../core/domain/player/Player';
 import { CutIn, GameLog, PresentationRequester } from '../../core/domain/presentation/PresentationRequester';
 import { HumanPlayerController } from '../players/HumanPlayerController';
 import { useCutInStore } from '../store/cutInStore';
@@ -51,9 +52,15 @@ export class GameClient implements LocalClient, PresentationRequester {
     this.refresh();
     // パスは手番が移る前に記録される
     if (log.type === 'pass' && this.gameState) {
-      useTableStore.getState().showPass(this.gameState.players[this.gameState.currentPlayerIndex].id);
+      useTableStore.getState().showCall('pass', [this.gameState.players[this.gameState.currentPlayerIndex].id]);
     }
     this.handlers.addLog(log);
+  }
+
+  showSkip(players: readonly Player[]): void {
+    if (this.isClosed) return;
+    useTableStore.getState().showCall('skip', players.map(p => p.id));
+    this.refresh();
   }
 
   close(): void {

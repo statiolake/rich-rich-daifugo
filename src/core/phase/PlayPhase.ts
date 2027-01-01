@@ -262,10 +262,11 @@ export class PlayPhase implements GamePhase {
 
     if (effects.includes('融合革命') || effects.includes('融合革命終了')) {
       // 場のカードを出した人と重ねた人は、どちらも1回休み
-      const next = playersInTurnOrder(gameState, gameState.currentPlayerIndex).find(p =>
-        !p.isFinished && p.id !== player.id && p.id !== result.previousFieldPlayerId);
-      if (next) {
-        gameState.currentPlayerIndex = gameState.players.indexOf(next);
+      const others = playersInTurnOrder(gameState, gameState.currentPlayerIndex).filter(p => !p.isFinished && p !== player);
+      const nextIndex = others.findIndex(p => p.id !== result.previousFieldPlayerId);
+      if (nextIndex !== -1) {
+        gameState.currentPlayerIndex = gameState.players.indexOf(others[nextIndex]);
+        if (nextIndex > 0) this.presentationRequester.showSkip(others.slice(0, nextIndex));
         return;
       }
     }
@@ -322,8 +323,10 @@ export class PlayPhase implements GamePhase {
     const direction = gameState.isReversed ? -1 : 1;
     let index = gameState.currentPlayerIndex;
     let hasReturned = false;
+    const skipped: Player[] = [];
 
     for (let i = 0; i < steps && !hasReturned; i++) {
+      if (i > 0) skipped.push(players[index]);
       do {
         index = (index + direction + players.length) % players.length;
         if (players[index].id === field.currentPlayerId) hasReturned = true;
@@ -331,6 +334,7 @@ export class PlayPhase implements GamePhase {
     }
 
     gameState.currentPlayerIndex = index;
+    if (skipped.length > 0) this.presentationRequester.showSkip(skipped);
     if (hasReturned) await this.clearField(gameState, false);
   }
 

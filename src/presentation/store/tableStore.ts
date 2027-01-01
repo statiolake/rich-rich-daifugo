@@ -9,26 +9,34 @@ export const DECK = CardFactory.createDeck();
 const DECK_IDS = DECK.map(card => card.id);
 
 /** 何も動かないときにも、パスなどを目で追えるように置く間 */
-const PASS_MS = 480;
-/** パスの吹き出しを出しておく時間 */
-const PASS_BUBBLE_MS = 1100;
+const CALL_MS = 480;
+/** 吹き出しを出しておく時間 */
+const CALL_BUBBLE_MS = 1100;
 
-let nextPassId = 0;
+let nextCallId = 0;
+
+/** 手番を使わなかった人に出す吹き出し */
+export interface TurnCall {
+  kind: 'pass' | 'skip';
+  playerIds: readonly string[];
+  /** 同じ人に続けて出しても区別できる番号 */
+  id: number;
+}
 
 interface TableStore {
   /** まだゲームが始まっていなければ null */
   zones: CardZones | null;
   /** 直前に起きた移動。起きるたびに新しい配列になる */
   moves: CardMove[];
-  /** たったいまパスした人。同じ人が続けてパスしても区別できるよう番号を付ける */
-  recentPass: { playerId: string; id: number } | null;
+  /** たったいま出た吹き出し */
+  recentCall: TurnCall | null;
   /** 動きを見せ終わる時刻（performance.now） */
   settledAt: number;
   /** 指している自分の手札 */
   hoveredCardId: string | null;
 
   update: (gameState: GameState) => void;
-  showPass: (playerId: string) => void;
+  showCall: (kind: TurnCall['kind'], playerIds: readonly string[]) => void;
   hoverCard: (cardId: string | null) => void;
   clear: () => void;
 }
@@ -36,7 +44,7 @@ interface TableStore {
 export const useTableStore = create<TableStore>((set, get) => ({
   zones: null,
   moves: [],
-  recentPass: null,
+  recentCall: null,
   settledAt: 0,
   hoveredCardId: null,
 
@@ -50,15 +58,15 @@ export const useTableStore = create<TableStore>((set, get) => ({
     });
   },
 
-  showPass: (playerId) => {
-    const pass = { playerId, id: nextPassId++ };
-    set(state => ({ recentPass: pass, settledAt: Math.max(state.settledAt, performance.now() + PASS_MS) }));
+  showCall: (kind, playerIds) => {
+    const call = { kind, playerIds, id: nextCallId++ };
+    set(state => ({ recentCall: call, settledAt: Math.max(state.settledAt, performance.now() + CALL_MS) }));
     setTimeout(() => {
-      if (get().recentPass === pass) set({ recentPass: null });
-    }, PASS_BUBBLE_MS);
+      if (get().recentCall === call) set({ recentCall: null });
+    }, CALL_BUBBLE_MS);
   },
 
   hoverCard: hoveredCardId => set({ hoveredCardId }),
 
-  clear: () => set({ zones: null, moves: [], recentPass: null, settledAt: 0, hoveredCardId: null }),
+  clear: () => set({ zones: null, moves: [], recentCall: null, settledAt: 0, hoveredCardId: null }),
 }));

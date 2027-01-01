@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Player } from '../../../core/domain/player/Player';
 import { getRankName } from '../../../core/domain/player/PlayerRank';
+import { TurnCall } from '../../store/tableStore';
 import { Character, Expression } from '../../characters/cast';
 import { FacePortrait } from './FacePortrait';
 
@@ -13,8 +14,8 @@ interface SeatPlateProps {
   /** 効果を起こしている最中か */
   isActing: boolean;
   isLast: boolean;
-  /** この人の最新のパスの番号。変わるたびに吹き出しを出す */
-  passId: number | null;
+  /** この人に出す吹き出し */
+  call: TurnCall | null;
 }
 
 const SEAT_CLASSES = [
@@ -25,7 +26,7 @@ const SEAT_CLASSES = [
 ];
 
 export const SeatPlate: React.FC<SeatPlateProps> = ({
-  player, character, seatIndex, isLocal, isCurrent, isActing, isLast, passId,
+  player, character, seatIndex, isLocal, isCurrent, isActing, isLast, call,
 }) => {
   const isFront = seatIndex === 0;
   const expression: Expression = player.isFinished ? (isLast ? 'sad' : 'joy') : isActing ? 'fierce' : 'calm';
@@ -67,14 +68,15 @@ export const SeatPlate: React.FC<SeatPlateProps> = ({
           )}
         </AnimatePresence>
 
-        {passId !== null && (
+        {call && (
           <div
-            key={passId}
-            className={`pass-bubble absolute top-2 px-4 py-1.5 bg-cream text-ink font-black text-lg rounded-full shadow-xl whitespace-nowrap ${
+            key={call.id}
+            className={`pass-bubble absolute top-2 px-4 py-1.5 font-black text-lg rounded-full shadow-xl whitespace-nowrap ${
+              call.kind === 'skip' ? 'bg-rose-600 text-white' : 'bg-cream text-ink'} ${
               seatIndex === 3 ? 'right-full mr-2' : 'left-full ml-2'
             }`}
           >
-            パス
+            {call.kind === 'skip' ? '飛ばし' : 'パス'}
           </div>
         )}
       </div>

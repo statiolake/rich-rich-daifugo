@@ -216,6 +216,7 @@ describe('CardEffects - 特殊カードの効果', () => {
       // Player1が5を出した後、Player2をスキップしてPlayer3に行く
       expect(gameState.currentPlayerIndex).toBe(2);
       expect(presentationRequester.hasEffect('5スキップ')).toBe(true);
+      expect(presentationRequester.skipHistory).toEqual([['p2']]);
     });
   });
 

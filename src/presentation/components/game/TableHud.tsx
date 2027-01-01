@@ -15,7 +15,7 @@ import { GameStatusPanel } from './GameStatusPanel';
 /** プレイ中に、3D の卓に重ねて出すもの */
 export const TableHud: React.FC<{ gameState: GameState }> = ({ gameState }) => {
   const localPlayerId = useGameStore(state => state.localPlayerId);
-  const recentPass = useTableStore(state => state.recentPass);
+  const recentCall = useTableStore(state => state.recentCall);
   const callouts = useCutInStore(state => state.callouts);
   const grand = useCutInStore(state => state.grand);
   const actorId = (grand ?? callouts[0])?.playerId;
@@ -36,7 +36,7 @@ export const TableHud: React.FC<{ gameState: GameState }> = ({ gameState }) => {
           isCurrent={phase === GamePhaseType.PLAY && index === currentPlayerIndex && !player.isFinished}
           isActing={player.id === actorId}
           isLast={player.finishPosition === players.length}
-          passId={recentPass?.playerId === player.id ? recentPass.id : null}
+          call={recentCall?.playerIds.includes(player.id) ? recentCall : null}
         />
       ))}
       <HandButtons />

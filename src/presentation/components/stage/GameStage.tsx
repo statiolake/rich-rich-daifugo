@@ -75,8 +75,9 @@ export const GameStage: React.FC = () => {
   useEffect(() => {
     if (!scene) return;
     // 続けて起きた移動を React が1回の描画にまとめると途中の動きが抜けるので、直接受け取る
-    return useTableStore.subscribe(({ moves }, previous) => {
+    return useTableStore.subscribe(({ moves, recentCall }, previous) => {
       if (moves !== previous.moves) scene.play(moves);
+      if (recentCall?.kind === 'skip' && recentCall !== previous.recentCall) scene.expectSkip();
     });
   }, [scene]);
 

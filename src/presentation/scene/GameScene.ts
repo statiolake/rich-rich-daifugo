@@ -130,6 +130,11 @@ export class GameScene {
     this.cards.play(moves, performance.now());
   }
 
+  /** 次に手番が移るときに、誰かが飛ばされることを伝える */
+  expectSkip(): void {
+    this.ring.expectSkip();
+  }
+
   /** 大きな効果の衝撃。画面が揺れて光り、卓に波が走る */
   strike(): void {
     this.rig.shake(.9);

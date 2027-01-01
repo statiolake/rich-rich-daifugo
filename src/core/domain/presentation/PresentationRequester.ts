@@ -1,4 +1,5 @@
 import { Card } from '../card/Card';
+import { Player } from '../player/Player';
 
 /**
  * カットイン情報（コア層の関心事のみ）
@@ -49,4 +50,9 @@ export interface PresentationRequester {
    * ゲームログを追加
    */
   addLog(log: GameLog): void;
+
+  /**
+   * 手番が回ってくるはずだったのに飛ばされた人を知らせる。手番が移ったあとに呼ばれる
+   */
+  showSkip(players: readonly Player[]): void;
 }

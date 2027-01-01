@@ -43,8 +43,8 @@ export function useSoundscape(): void {
         if (callouts !== previous.callouts && callouts.length > 0) soundEngine.play('callout');
         if (grand && grand !== previous.grand) soundEngine.play('grand');
       }),
-      useTableStore.subscribe(({ recentPass }, previous) => {
-        if (recentPass && recentPass !== previous.recentPass) soundEngine.play('pass');
+      useTableStore.subscribe(({ recentCall }, previous) => {
+        if (recentCall && recentCall !== previous.recentCall) soundEngine.play('pass');
       }),
       useSelectionStore.subscribe(({ request, selectedCards }, previous) => {
         if (request && request !== previous.request) soundEngine.play('turn');

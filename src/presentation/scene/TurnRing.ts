@@ -1,15 +1,22 @@
 import { AdditiveBlending, Color, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import { seatsToNextTurn } from '../table/seats';
 import { damping } from './easing';
 
-/** 卓の中央で、手番の人を指し、手番の回る向きに流れる光の輪 */
+/** 卓の中央で手番の人を指す光の輪。針も矢印も、手番の回る向きに動く */
 export class TurnRing {
   readonly object: Mesh<PlaneGeometry, ShaderMaterial>;
+  private seat: number | null = null;
+  /** 何周したかも含む、針の角度 */
   private angle = 0;
   private targetAngle = 0;
+  private hasPendingSkip = false;
   private level = 0;
   private targetLevel = 0;
+  /** 1 が席の番号の増える向き、-1 が逆。切り替わる途中は間の値になる */
   private direction = 1;
   private targetDirection = 1;
+  /** 向きが変わった直後に速く流す勢い（0〜1） */
+  private surge = 0;
 
   constructor() {
     this.object = new Mesh(new PlaneGeometry(5.4, 5.4).rotateX(-Math.PI / 2), new ShaderMaterial({
@@ -17,7 +24,7 @@ export class TurnRing {
       depthWrite: false,
       blending: AdditiveBlending,
       uniforms: {
-        angle: { value: 0 }, flow: { value: 0 }, level: { value: 0 }, direction: { value: 1 }, color: { value: new Color() },
+        angle: { value: 0 }, lag: { value: 0 }, flow: { value: 0 }, level: { value: 0 }, direction: { value: 1 }, color: { value: new Color() },
       },
       vertexShader: `
         varying vec2 p;
@@ -26,21 +33,24 @@ export class TurnRing {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
-        uniform float angle, flow, level, direction;
+        uniform float angle, lag, flow, level, direction;
         uniform vec3 color;
         varying vec2 p;
         const float PI = 3.14159265;
         void main() {
           float r = length(p);
           float a = atan(p.x, p.y);
-          float toSeat = abs(mod(a - angle + PI, 2.0 * PI) - PI);
+          float offset = mod(a - angle + PI, 2.0 * PI) - PI;
+          float toSeat = abs(offset);
 
           float ring = smoothstep(0.07, 0.0, abs(r - 2.05));
-          float beam = exp(-toSeat * toSeat * 5.5);
+          // 動いている間は、通ってきた側に尾を引く
+          float trail = offset * lag < 0.0 ? 1.0 + abs(lag) * 2.5 : 1.0;
+          float beam = exp(-toSeat * toSeat * 5.5 / (trail * trail));
 
-          // 手番の向きを示す山形
+          // 手番の回る向きを指す山形。向きが変わる途中では、平らになってから反対へ折れる
           float v = (r - 2.05) / 0.2;
-          float chevron = fract((a * direction + flow) * 24.0 / (2.0 * PI) + abs(v) * 0.35);
+          float chevron = fract((a + flow) * 24.0 / (2.0 * PI) - abs(v) * 0.35 * direction);
           float arrows = smoothstep(0.62, 0.7, chevron) * smoothstep(1.0, 0.8, chevron) * step(abs(v), 1.0);
 
           // 手番の人へ伸びる矢尻
@@ -57,22 +67,39 @@ export class TurnRing {
 
   /** @param seat 手番の席。誰の手番でもなければ null */
   point(seat: number | null, isReversed: boolean): void {
+    const direction = isReversed ? -1 : 1;
+    if (direction !== this.targetDirection) this.surge = 1;
+    this.targetDirection = direction;
     this.targetLevel = seat === null ? 0 : 1;
-    if (seat !== null) this.targetAngle = -seat * Math.PI / 2;
-    this.targetDirection = isReversed ? -1 : 1;
+    if (seat !== null) {
+      if (this.seat === null) {
+        // 見えないうちに、最初の人へ向けておく
+        this.angle = this.targetAngle = -seat * Math.PI / 2;
+      } else {
+        this.targetAngle -= direction * seatsToNextTurn(this.seat, seat, isReversed, this.hasPendingSkip) * Math.PI / 2;
+      }
+      this.hasPendingSkip = false;
+    }
+    this.seat = seat;
+  }
+
+  /** 次に手番が移るときに、誰かが飛ばされる。自分に戻ってくる場合でも、飛ばされた人の前を通って一周する */
+  expectSkip(): void {
+    this.hasPendingSkip = true;
   }
 
   update(dt: number, color: Color): void {
-    const turn = Math.atan2(Math.sin(this.targetAngle - this.angle), Math.cos(this.targetAngle - this.angle));
-    this.angle += turn * damping(9, dt);
+    this.angle += (this.targetAngle - this.angle) * damping(6.5, dt);
     this.level += (this.targetLevel - this.level) * damping(6, dt);
     this.direction += (this.targetDirection - this.direction) * damping(5, dt);
+    this.surge *= 1 - damping(1.6, dt);
     const { uniforms } = this.object.material;
     uniforms.angle.value = this.angle;
     uniforms.level.value = this.level;
-    uniforms.direction.value = this.targetDirection;
+    uniforms.lag.value = this.targetAngle - this.angle;
+    uniforms.direction.value = this.direction;
     // 向きが変わるときは、いったん止まってから逆に流れ出す
-    uniforms.flow.value += this.direction * this.targetDirection * dt * .35;
+    uniforms.flow.value += this.direction * dt * (.35 + this.surge * 2.6);
     (uniforms.color.value as Color).copy(color);
   }
 

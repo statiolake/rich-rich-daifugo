@@ -1,3 +1,4 @@
+import { Player } from '../domain/player/Player';
 import { PresentationRequester, CutIn, GameLog } from '../domain/presentation/PresentationRequester';
 
 /**
@@ -7,6 +8,8 @@ import { PresentationRequester, CutIn, GameLog } from '../domain/presentation/Pr
 export class MockPresentationRequester implements PresentationRequester {
   public cutInHistory: CutIn[][] = [];
   public logHistory: GameLog[] = [];
+  /** 飛ばされた人のID。1回の知らせごとの配列 */
+  public skipHistory: string[][] = [];
 
   async requestCutIns(cutIns: CutIn[]): Promise<void> {
     this.cutInHistory.push([...cutIns]);
@@ -16,6 +19,10 @@ export class MockPresentationRequester implements PresentationRequester {
 
   addLog(log: GameLog): void {
     this.logHistory.push(log);
+  }
+
+  showSkip(players: readonly Player[]): void {
+    this.skipHistory.push(players.map(p => p.id));
   }
 
   /**
@@ -45,5 +52,6 @@ export class MockPresentationRequester implements PresentationRequester {
   reset(): void {
     this.cutInHistory = [];
     this.logHistory = [];
+    this.skipHistory = [];
   }
 }
