@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Viewport } from '../utils/cardLayout';
+
+export interface Viewport {
+  width: number;
+  height: number;
+}
 
 const currentViewport = (): Viewport => ({ width: window.innerWidth, height: window.innerHeight });
 
