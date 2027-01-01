@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '../../store/gameStore';
 import { useSelectionStore } from '../../store/selectionStore';
+import type { ValidationResult } from '../../../core/rules/validators/PlayValidator';
 import { GamePhaseType } from '../../../core/domain/game/GameState';
 import { useMemo, useState } from 'react';
 import { useWindowResize } from '../../hooks/useWindowResize';
@@ -65,12 +66,13 @@ export const HumanControl: React.FC = () => {
   const isPendingDiscardSelection = isDiscardSelectionEnabled;
   const isPendingPlayerSelection = isPlayerSelectionEnabled;
 
-  const validationResult = isPendingCardSelection
-    ? (cardSelectionValidator ? cardSelectionValidator.validate(selectedCards) : { valid: false })
-    : { valid: false };
+  const noValidatorResult: ValidationResult = { valid: false, reason: '' };
+  const validationResult = isPendingCardSelection && cardSelectionValidator
+    ? cardSelectionValidator.validate(selectedCards)
+    : noValidatorResult;
   const canPlaySelected = validationResult.valid;
 
-  const triggerEffects = validationResult.triggeredEffects || [];
+  const triggerEffects = (validationResult.valid && validationResult.triggeredEffects) || [];
 
   const needsSelection = isPendingCardSelection || isPendingRankSelection || isPendingDiscardSelection || isPendingPlayerSelection;
 
@@ -324,7 +326,7 @@ export const HumanControl: React.FC = () => {
             </motion.div>
           ) : isPendingCardSelection ? (
             (() => {
-              const passValidationResult = cardSelectionValidator ? cardSelectionValidator.validate([]) : { valid: false };
+              const passValidationResult = cardSelectionValidator ? cardSelectionValidator.validate([]) : noValidatorResult;
               const isPassValid = passValidationResult.valid;
               const isPassSelected = selectedCards.length === 0;
               const isOnlyPassValid = isPassValid && validCombinations.length === 0;

@@ -18,11 +18,11 @@ export interface ValidationSuccessWithPlay {
 }
 
 /**
- * パス成功結果
+ * playを伴わない成功結果（パス、または特殊ルールでのカード選択）
  */
 export interface ValidationSuccessPass {
   valid: true;
-  reason: string;
+  reason?: string;
   play?: undefined;
   triggeredEffects?: undefined;
 }

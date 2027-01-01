@@ -1,7 +1,7 @@
 import { GameState } from '../../domain/game/GameState';
 import { Player } from '../../domain/player/Player';
 import { Card } from '../../domain/card/Card';
-import { PlayerStrategy } from '../../strategy/PlayerStrategy';
+import { CardValidator, PlayerStrategy } from '../../strategy/PlayerStrategy';
 import { GameEventEmitter } from '../../domain/events/GameEventEmitter';
 import { handIsEmpty, handRemove, handAdd } from '../../domain/card/Hand';
 
@@ -57,7 +57,7 @@ export class SpecialRuleExecutor {
       }
 
       // Validator: 任意のカード1枚
-      const validator = (cards: Card[]) => {
+      const validator: CardValidator = (cards) => {
         if (cards.length === 1) {
           return { valid: true };
         }
@@ -102,7 +102,7 @@ export class SpecialRuleExecutor {
     }
 
     // Validator: 任意のカード1枚
-    const validator = (cards: Card[]) => {
+    const validator: CardValidator = (cards) => {
       if (cards.length === 1) {
         return { valid: true };
       }
@@ -165,7 +165,7 @@ export class SpecialRuleExecutor {
       if (!playerStrategy) continue;
 
       // Validator: 指定ランクのカード1枚、またはスキップ（空配列）
-      const validator = (cards: Card[]) => {
+      const validator: CardValidator = (cards) => {
         if (cards.length === 0) {
           return { valid: true }; // スキップ
         }

@@ -1705,8 +1705,13 @@ export class PlayPhase implements GamePhase {
     console.log(`銀河鉄道999：${player.name} が手札から2枚捨てて、捨て札から2枚引きます`);
 
     // 捨てるカードを選択
-    const discardValidator = {
-      validate: (cards: Card[]) => ({ valid: cards.length === 2, reason: cards.length !== 2 ? '2枚選んでください' : undefined })
+    const discardValidator: Validator = {
+      validate: (cards: Card[]) => {
+        if (cards.length === 2) {
+          return { valid: true };
+        }
+        return { valid: false, reason: '2枚選んでください' };
+      }
     };
 
     const cardsToDiscard = await controller.chooseCardsInHand(

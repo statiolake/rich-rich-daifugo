@@ -535,10 +535,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const validator: Validator = {
       validate: (cards: Card[]) => {
         if (cards.length === 0) {
-          return { valid: canPass, reason: canPass ? undefined : 'パスできません' };
+          return canPass ? { valid: true } : { valid: false, reason: 'パスできません' };
         }
         const allValid = cards.every(c => validCardIds.includes(c.id));
-        return { valid: allValid, reason: allValid ? undefined : '選択できないカードが含まれています' };
+        return allValid ? { valid: true } : { valid: false, reason: '選択できないカードが含まれています' };
       }
     };
     set({
