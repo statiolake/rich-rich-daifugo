@@ -34,7 +34,7 @@ export const SeatPlate: React.FC<SeatPlateProps> = ({
   const size = isFront ? 'w-[188px] h-[196px] max-[1000px]:hidden' : 'w-[112px] h-[112px] max-md:w-[76px] max-md:h-[76px]';
 
   return (
-    <div className={`seat-in absolute pointer-events-none ${SEAT_CLASSES[seatIndex]} ${isFront ? 'max-[1000px]:bottom-auto max-[1000px]:top-[62%]' : ''}`}>
+    <div className={`seat-in absolute pointer-events-none ${SEAT_CLASSES[seatIndex]} ${isFront ? (isLocal ? 'max-[1000px]:bottom-auto max-[1000px]:top-[62%]' : 'max-[1000px]:bottom-40') : ''}`}>
       <div className={`relative ${size}`}>
         {isCurrent && <div className="turn-frame absolute -inset-[5px] rounded-md" />}
         <div

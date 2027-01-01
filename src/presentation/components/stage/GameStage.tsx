@@ -69,6 +69,7 @@ export const GameStage: React.FC = () => {
       zones, seats, selection, hoveredId, viewport,
       // 結果の上に手札が重ならないように、自分の残りも相手と同じに卓の上へ戻す
       localPlayerId: isResult ? null : localPlayerId,
+      areHandsOpen: localPlayerId === null,
     });
   }, [scene, gameState, localPlayerId, zones, selection, hoveredId, viewport]);
 

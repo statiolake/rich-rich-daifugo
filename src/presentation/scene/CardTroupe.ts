@@ -6,7 +6,7 @@ import { Card } from '../../core/domain/card/Card';
 import { Viewport } from '../hooks/useViewport';
 import { CardMove } from '../table/cardMoves';
 import { CardZone, CardZones } from '../table/cardZones';
-import { CARD_ASPECT, handSlot } from '../table/handLayout';
+import { CARD_ASPECT, handSlot, openHandSlot } from '../table/handLayout';
 import { CameraRig } from './CameraRig';
 import { CardActor } from './CardActor';
 import { CardArt, drawCardBack, drawCardFace } from './cardTextures';
@@ -28,6 +28,8 @@ export interface TroupeState {
   zones: CardZones | null;
   seats: ReadonlyMap<string, number>;
   localPlayerId: string | null;
+  /** 全員の手札の表を見せるか */
+  areHandsOpen: boolean;
   selection: HandSelection | null;
   hoveredId: string | null;
   viewport: Viewport;
@@ -47,7 +49,7 @@ export class CardTroupe {
   private edge = new MeshLambertMaterial({ color: '#cbbd9f' });
   private geometry = createCardGeometry();
   private state: TroupeState = {
-    zones: null, seats: new Map(), localPlayerId: null, selection: null, hoveredId: null, viewport: { width: 1, height: 1 },
+    zones: null, seats: new Map(), localPlayerId: null, areHandsOpen: false, selection: null, hoveredId: null, viewport: { width: 1, height: 1 },
   };
   private time = 0;
   private needsSnap = true;
@@ -110,6 +112,7 @@ export class CardTroupe {
     switch (zone.kind) {
       case 'hand':
         if (zone.playerId === this.state.localPlayerId) this.placeInLocalHand(actor, zone);
+        else if (this.state.areHandsOpen) this.placeInOpenHand(actor, zone);
         else this.placeInOpponentHand(actor, zone);
         return;
       case 'field': {
@@ -185,6 +188,20 @@ export class CardTroupe {
     offset.z += seat % 2 === 1 ? SEAT_DISTANCE.side : SEAT_DISTANCE.front;
     target.position.copy(offset.applyEuler(euler.set(0, yaw, 0)));
     target.scale = .98;
+    actor.setLook({ brightness: 1, glow: 0 });
+  }
+
+  /** 席の近くに、表を画面に向けて並べる */
+  private placeInOpenHand(actor: CardActor, { playerId, index, count }: Extract<CardZone, { kind: 'hand' }>): void {
+    const seat = this.state.seats.get(playerId) ?? 0;
+    const slot = openHandSlot(seat, index, count, this.state.viewport);
+    // 奥の席をカメラの近くに置くと、卓の上の照明に近づきすぎて白く飛ぶ
+    const distance = (seat === 2 ? HAND_DISTANCE * 1.9 : HAND_DISTANCE) - index * .012;
+    const { target } = actor;
+    this.rig.screenToWorld(slot.x, slot.y, distance, target.position);
+    target.quaternion.copy(this.rig.camera.quaternion);
+    target.scale = slot.height * this.rig.worldPerPixel(distance);
+    actor.followRate = 20;
     actor.setLook({ brightness: 1, glow: 0 });
   }
 

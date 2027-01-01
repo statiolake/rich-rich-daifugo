@@ -34,3 +34,36 @@ export function handSlot(index: number, count: number, viewport: Viewport): Hand
     rotation: -spread * 0.02 * bend,
   };
 }
+
+/** 観戦のときに、表を見せて並べる手札の、index 番目の位置 */
+export function openHandSlot(seat: number, index: number, count: number, viewport: Viewport): HandSlot {
+  const isNarrow = viewport.width < 700;
+  const height = isNarrow ? 72 : Math.max(84, Math.min(136, viewport.height * 0.15));
+  const width = height * CARD_ASPECT;
+  const slot = { width, height, rotation: 0 };
+  const isSide = seat % 2 === 1;
+
+  // 狭い画面の左右は、顔の下に縦に重ねる
+  if (isSide && isNarrow) {
+    const top = viewport.height * 0.24 + 116;
+    const step = Math.min(22, (viewport.height - 208 - height - top) / Math.max(1, count - 1));
+    const x = width / 2 + 10;
+    return { ...slot, x: seat === 1 ? x : viewport.width - x, y: top + height / 2 + index * step };
+  }
+
+  // 顔と、左下の大きな顔を避けた範囲に収める
+  const [left, right] = isSide
+    ? seat === 1 ? [136, viewport.width * 0.37] : [viewport.width * 0.63, viewport.width - 136]
+    : seat === 0
+      ? isNarrow ? [10, viewport.width - 10] : [viewport.width * 0.25, viewport.width * 0.75]
+      : isNarrow ? [10, viewport.width - 10] : [viewport.width * 0.375, viewport.width * 0.67];
+  const step = Math.min(width * 0.6, (right - left - width) / Math.max(1, count - 1));
+  const used = width + step * (count - 1);
+  // 顔のあるほうへ寄せる
+  const start = seat === 3 ? right - used : seat === 0 ? (left + right - used) / 2 : left;
+  return {
+    ...slot,
+    x: start + width / 2 + index * step,
+    y: seat === 0 ? viewport.height - height / 2 - 16 : isSide ? viewport.height * 0.41 : height / 2 + (isNarrow ? 122 : 12),
+  };
+}
