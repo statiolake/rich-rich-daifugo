@@ -120,6 +120,20 @@ export function createGameState(
   };
 }
 
+/** ゲームを進めても元に影響しない複製を作る */
+export function cloneGameState(gameState: GameState): GameState {
+  // カードや役は作ったあと書き換えないので、入れ物だけを作り直す
+  return {
+    ...gameState,
+    players: gameState.players.map(p => ({ ...p, hand: { cards: [...p.hand.cards] } })),
+    field: { ...gameState.field, history: [...gameState.field.history] },
+    discardPile: [...gameState.discardPile],
+    excludedCards: [...gameState.excludedCards],
+    blindCards: [...gameState.blindCards],
+    forcedDaihinminIds: [...gameState.forcedDaihinminIds],
+  };
+}
+
 /** 場が流れるまで続く効果の初期値 */
 function createFieldEffects() {
   return {

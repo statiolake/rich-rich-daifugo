@@ -86,12 +86,8 @@ export class PlayAnalyzer {
     const make = (type: PlayType, skipStairDiff?: number): Play => {
       const solid = cards.filter(c => c.rank !== 'JOKER');
       const base = solid.length > 0 ? solid : cards;
-      return {
-        cards,
-        type,
-        strength: Math.max(...base.map(c => c.strength)),
-        ...(skipStairDiff !== undefined && { skipStairDiff }),
-      };
+      const strength = Math.max(...base.map(c => c.strength));
+      return skipStairDiff === undefined ? { cards, type, strength } : { cards, type, strength, skipStairDiff };
     };
 
     if (this.isSameRank(cards)) {

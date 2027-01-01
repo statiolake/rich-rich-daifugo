@@ -4,6 +4,7 @@ import { GameLog } from '../../core/domain/presentation/PresentationRequester';
 import { LocalGame } from '../../application/services/LocalGame';
 import { HostGame } from '../../application/services/HostGame';
 import { GuestGame } from '../../application/services/GuestGame';
+import { createCpuBrain } from '../../infrastructure/cpu/createCpuBrain';
 import { HostGameMessage } from '../../infrastructure/network/NetworkProtocol';
 import { GameClient } from '../presentation/GameClient';
 import { useMultiplayerStore } from './multiplayerStore';
@@ -60,7 +61,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     startGame: ({ playerName, autoCPU }) => {
       const ruleSettings = useRuleSettingsStore.getState().settings;
-      const game = new LocalGame({ playerName, autoCPU, ruleSettings }, createClient());
+      const game = new LocalGame({ playerName, autoCPU, ruleSettings, createBrain: createCpuBrain }, createClient());
       set({ game, localPlayerId: game.localPlayerId, error: null });
       game.start();
     },
@@ -68,7 +69,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     startMultiplayerGame: () => {
       const { players, localPlayerId, sendToPlayer, beginGame } = useMultiplayerStore.getState();
       const ruleSettings = useRuleSettingsStore.getState().settings;
-      const game = new HostGame({ players, ruleSettings, sendToPlayer }, createClient());
+      const game = new HostGame({ players, ruleSettings, sendToPlayer, createBrain: createCpuBrain }, createClient());
       set({ game, localPlayerId, error: null });
       beginGame({
         onGuestMessage: (playerId, message) => game.receive(playerId, message),

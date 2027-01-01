@@ -10,6 +10,7 @@ import { PlayerController } from '../../core/domain/player/PlayerController';
 import { SyncPlayerController } from '../../core/player-controller/SyncPlayerController';
 import { MockPresentationRequester } from '../../core/test-helpers/MockPresentationRequester';
 import { CPUPlayerController } from '../../core/player-controller/CPUPlayerController';
+import { RandomBrain } from '../../core/test-helpers/RandomBrain';
 import { EventBus } from '../services/EventBus';
 
 const DECK_IDS = CardFactory.createDeck().map(c => c.id).sort();
@@ -23,7 +24,7 @@ export function createSimulation(playerCount: number, rules: RuleSettings, seed:
   // ゲーム側の乱数と混ざらないように、CPU の選択には別の乱数列を使う
   const cpuRandom = { rngState: seed ^ 0x5bd1e995 } as GameState;
   for (const { id } of config.players) {
-    const cpu = new CPUPlayerController(id, () => engine.getState(), 0, () => nextRandom(cpuRandom));
+    const cpu = new CPUPlayerController(id, () => engine.getState(), new RandomBrain(() => nextRandom(cpuRandom)));
     controllers.set(id, new SyncPlayerController(cpu, action => eventBus.emit('player:action', { playerId: id, action })));
   }
   return { engine, eventBus };

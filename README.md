@@ -31,7 +31,10 @@ npm run dev      # 開発サーバー
 npm test         # テスト
 npm run build    # 型チェックと本番ビルド (dist/)
 npm run preview  # 本番ビルドの確認
+npm run train:cpu  # CPU の重みを自己対戦で学習し直す (約 10 分)
 ```
+
+[効果の種類](src/core/rules/effects/EffectDefinitions.ts)を増減したときや、[CPU が見る特徴](src/core/cpu/AnswerFeatures.ts)を変えたときは、重みが合わなくなるので学習し直してください。テストが知らせます。
 
 ## 公開
 

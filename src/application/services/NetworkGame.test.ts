@@ -3,6 +3,7 @@ import { GameState } from '../../core/domain/game/GameState';
 import { hashGameState } from '../../core/domain/game/StateHash';
 import { DEFAULT_RULE_SETTINGS } from '../../core/domain/game/RuleSettings';
 import { CPUPlayerController } from '../../core/player-controller/CPUPlayerController';
+import { RandomBrain } from '../../core/test-helpers/RandomBrain';
 import { MockPresentationRequester } from '../../core/test-helpers/MockPresentationRequester';
 import { HostGameMessage, GuestGameMessage, NetworkPlayer } from '../../infrastructure/network/NetworkProtocol';
 import { LocalClient } from './GameSession';
@@ -31,7 +32,7 @@ function createPeer(playerId: string, onState: () => void): Peer {
       let isClosed = false;
       return {
         presentation,
-        controller: new CPUPlayerController(playerId, () => current!, 0),
+        controller: new CPUPlayerController(playerId, () => current!, new RandomBrain(Math.random)),
         onStateUpdated: state => {
           current = state;
           if (isClosed) return;
@@ -57,7 +58,7 @@ function connect(options: { tamper?: (message: HostGameMessage, to: string) => H
   const host: HostGame = new HostGame({
     players: PLAYERS,
     ruleSettings: DEFAULT_RULE_SETTINGS,
-    cpuThinkingTimeMs: 0,
+    createBrain: () => new RandomBrain(Math.random),
     sendToPlayer: (playerId, message) => {
       if (message.type === 'SYNC') syncCounts.set(playerId, (syncCounts.get(playerId) ?? 0) + 1);
       const data = JSON.stringify(options.tamper?.(message, playerId) ?? message);

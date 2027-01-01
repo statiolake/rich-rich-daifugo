@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "train:cpu": "vite build --ssr scripts/train-cpu/train.ts --outDir node_modules/.cache/train-cpu && node node_modules/.cache/train-cpu/train.js"
   },
   "dependencies": {
     "framer-motion": "^12.23.26",

@@ -18,10 +18,10 @@ import { FinishService, playersInTurnOrder } from './handlers/FinishService';
 import { SpecialRuleExecutor } from './handlers/SpecialRuleExecutor';
 
 /** 他の人が割り込んで止められる、8による場流し */
-const EIGHT_CUT_EFFECTS: readonly TriggerEffect[] = ['8切り', '矢切の渡し', '強化8切り', '革命流し'];
+export const EIGHT_CUT_EFFECTS: readonly TriggerEffect[] = ['8切り', '矢切の渡し', '強化8切り', '革命流し'];
 
 /** 割り込めない場流し */
-const FIELD_CLEAR_EFFECTS: readonly TriggerEffect[] = [
+export const FIELD_CLEAR_EFFECTS: readonly TriggerEffect[] = [
   '5切り', '6切り', '7切り', '救急車', 'ろくろ首', '暗殺', '33返し', 'スペ2返し', 'ジョーカー返し',
   '威厳', 'スペ階', '平安京流し', '融合革命', '融合革命終了', '追革', '追革終了',
 ];

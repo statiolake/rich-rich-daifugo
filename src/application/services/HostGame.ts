@@ -4,11 +4,11 @@ import { RuleSettings } from '../../core/domain/game/RuleSettings';
 import { PlayerActionEvent } from '../../core/domain/player/CoreAction';
 import { PlayerType } from '../../core/domain/player/Player';
 import { PlayerController } from '../../core/domain/player/PlayerController';
+import { Brain } from '../../core/cpu/Brain';
 import { CPUPlayerController } from '../../core/player-controller/CPUPlayerController';
 import { NetworkInputController } from '../../core/player-controller/NetworkInputController';
-import { SyncPlayerController } from '../../core/player-controller/SyncPlayerController';
 import { GuestGameMessage, HostGameMessage, NetworkPlayer } from '../../infrastructure/network/NetworkProtocol';
-import { GameSession, LocalClient } from './GameSession';
+import { BrainFactory, GameSession, LocalClient } from './GameSession';
 
 interface Guest {
   controller: NetworkInputController;
@@ -20,7 +20,7 @@ interface HostGameOptions {
   players: NetworkPlayer[];
   ruleSettings: RuleSettings;
   sendToPlayer: (playerId: string, message: HostGameMessage) => void;
-  cpuThinkingTimeMs?: number;
+  createBrain: BrainFactory;
 }
 
 /**
@@ -30,6 +30,7 @@ interface HostGameOptions {
  */
 export class HostGame {
   private session: GameSession;
+  private brain: Brain;
   private guests = new Map<string, Guest>();
   /** 直近の区切り（ラウンドの開始か手番の終わり）の状態と、そのあとの選択 */
   private checkpoint = '';
@@ -43,14 +44,11 @@ export class HostGame {
       ruleSettings: { ...options.ruleSettings },
     }, client);
 
-    for (const { id, type } of options.players) {
-      this.session.playerControllers.set(id, new SyncPlayerController(
-        this.createController(id, type),
-        action => this.onAction({ playerId: id, action })
-      ));
-    }
+    this.brain = options.createBrain(playerId => this.session.getSituation(playerId));
+    for (const { id, type } of options.players) this.session.join(id, this.createController(id, type));
 
     const { eventBus } = this.session;
+    eventBus.on('player:action', (event: PlayerActionEvent) => this.onAction(event));
     eventBus.on('round:started', ({ gameState }: { gameState: GameState }) => {
       this.saveCheckpoint(gameState);
       for (const playerId of this.guests.keys()) this.sync(playerId);
@@ -106,7 +104,7 @@ export class HostGame {
   }
 
   private createCPU(playerId: string): CPUPlayerController {
-    return new CPUPlayerController(playerId, () => this.session.getState(), this.options.cpuThinkingTimeMs);
+    return new CPUPlayerController(playerId, () => this.session.getState(), this.brain);
   }
 
   private onAction(event: PlayerActionEvent): void {
