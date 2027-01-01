@@ -135,6 +135,12 @@ export class GameScene {
     this.ring.expectSkip();
   }
 
+  /** 効果が1つ起きるたびの衝撃。@param weight 迫力（0〜1） */
+  jolt(weight: number): void {
+    this.rig.shake(.12 + weight * .4);
+    this.impact = Math.max(this.impact, .25 + weight * .5);
+  }
+
   /** 大きな効果の衝撃。画面が揺れて光り、卓に波が走る */
   strike(): void {
     this.rig.shake(.9);

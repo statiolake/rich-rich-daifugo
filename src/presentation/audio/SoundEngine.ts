@@ -1,8 +1,10 @@
+import { CutInMotion } from '../cutin/CutInAct';
 import { Music, MusicMood } from './Music';
 import { Synth } from './Synth';
 
 export type SoundName =
-  | 'deal' | 'throw' | 'land' | 'sweep' | 'select' | 'click' | 'pass' | 'turn' | 'callout' | 'grand' | 'finish' | 'fanfare';
+  | 'deal' | 'throw' | 'land' | 'sweep' | 'select' | 'click' | 'pass' | 'turn' | 'hit' | 'jackpot' | 'grand'
+  | 'finish' | 'fanfare' | CutInMotion;
 
 /** 効果音と BGM。ブラウザの決まりで、最初に画面を操作するまでは鳴らない */
 export class SoundEngine {
@@ -61,7 +63,7 @@ export class SoundEngine {
     this.music?.setMood(mood);
   }
 
-  /** @param weight 音の迫力（0〜1）。意味があるのは land だけ */
+  /** @param weight land では音の迫力（0〜1）、hit では何連鎖目か（0から）。ほかでは意味がない */
   play(name: SoundName, weight = 0): void {
     if (!this.context || !this.effects || !this.isEffectOn || this.context.state !== 'running') return;
     const synth = this.effects;
@@ -96,13 +98,68 @@ export class SoundEngine {
       case 'turn':
         arpeggio([784, 1175, 1568], .07, .7, .08);
         break;
-      case 'callout':
-        synth.noise({ at, attack: .04, duration: .3, volume: .12, filter: 'bandpass', frequency: 900, endFrequency: 5200, q: 1.2 });
-        arpeggio([587, 880, 1175], .045, .5, .09);
+      case 'hit': {
+        // 連鎖が伸びるほど、音階を上っていく
+        const scale = [0, 2, 4, 7, 9];
+        const semitones = Math.min(weight, 12);
+        const frequency = 523 * 2 ** ((scale[semitones % 5] + 12 * Math.floor(semitones / 5)) / 12);
+        synth.tone({ frequency: 170, endFrequency: 45, at, duration: .22, volume: .42 });
+        synth.noise({ at, duration: .1, volume: .2, filter: 'lowpass', frequency: 4200, endFrequency: 400 });
+        arpeggio([frequency, frequency * 1.5], .03, .42, .12);
+        break;
+      }
+      case 'slash':
+        synth.noise({ at: at + .08, attack: .01, duration: .2, volume: .22, filter: 'highpass', frequency: 2400, endFrequency: 7800 });
+        synth.tone({ frequency: 3100, endFrequency: 2500, type: 'triangle', at: at + .1, duration: .5, volume: .05 });
+        break;
+      case 'flip':
+        synth.noise({ at, attack: .14, duration: .34, volume: .16, filter: 'bandpass', frequency: 300, endFrequency: 2600, q: 1.3 });
+        synth.tone({ frequency: 130, endFrequency: 420, type: 'triangle', at, duration: .32, volume: .14 });
+        break;
+      case 'bind':
+        for (const delay of [.06, .12, .18, .26]) {
+          synth.noise({ at: at + delay, duration: .05, volume: .15, filter: 'bandpass', frequency: 4600, q: 4 });
+          synth.tone({ frequency: 1900, endFrequency: 1500, type: 'square', at: at + delay, duration: .05, volume: .025 });
+        }
+        break;
+      case 'drive':
+        // 2つの高さで鳴る警笛
+        for (const [delay, frequency] of [[0, 740], [.13, 587], [.26, 740]]) {
+          synth.tone({ frequency, type: 'square', at: at + delay, duration: .13, volume: .05, lowpass: 2400 });
+        }
+        synth.noise({ at, attack: .18, duration: .42, volume: .12, filter: 'lowpass', frequency: 500, endFrequency: 1800 });
+        break;
+      case 'drop':
+        synth.tone({ frequency: 1700, endFrequency: 320, at, duration: .2, volume: .1 });
+        synth.tone({ frequency: 110, endFrequency: 38, at: at + .19, duration: .5, volume: .5 });
+        synth.noise({ at: at + .19, duration: .25, volume: .2, filter: 'lowpass', frequency: 1800, endFrequency: 150 });
+        break;
+      case 'rise':
+        synth.tone({ frequency: 160, endFrequency: 640, type: 'sawtooth', at, duration: .34, volume: .07, lowpass: 1800 });
+        break;
+      case 'spin':
+        for (const [i, delay] of [0, .09, .18, .27, .36].entries()) {
+          synth.noise({ at: at + delay, attack: .03, duration: .09, volume: .14 - i * .02, filter: 'bandpass', frequency: 1400, endFrequency: 600, q: 2 });
+        }
+        break;
+      case 'rain':
+        arpeggio([1568, 1976, 2349, 1760, 2637, 2093], .05, .16, .05);
+        break;
+      case 'pop':
+        synth.tone({ frequency: 260, endFrequency: 1100, at, duration: .1, volume: .16 });
+        break;
+      case 'jackpot':
+        synth.tone({ frequency: 110, endFrequency: 36, at, duration: .7, volume: .6 });
+        synth.noise({ at, duration: .5, volume: .25, filter: 'lowpass', frequency: 5000, endFrequency: 300 });
+        // 当たりを知らせる鐘の連打と、払い出される金貨
+        arpeggio(Array.from({ length: 14 }, (_, i) => i % 2 ? 1319 : 1047), .055, .16, .08);
+        arpeggio(Array.from({ length: 18 }, (_, i) => 2200 + (i * 617) % 1500), .045, .1, .035);
+        for (const frequency of [262, 330, 392, 523]) {
+          synth.tone({ frequency, type: 'sawtooth', at, duration: .8, volume: .05, lowpass: 2800 });
+        }
         break;
       case 'grand': {
-        synth.noise({ at, attack: .26, duration: .3, volume: .2, filter: 'bandpass', frequency: 400, endFrequency: 6000, q: 1.5 });
-        const impactAt = at + .3;
+        const impactAt = at + .05;
         synth.tone({ frequency: 120, endFrequency: 30, at: impactAt, duration: 1.3, volume: .85 });
         synth.noise({ at: impactAt, duration: .9, volume: .42, filter: 'lowpass', frequency: 5200, endFrequency: 120 });
         for (const frequency of [110, 164.8, 220, 277.2, 440]) {

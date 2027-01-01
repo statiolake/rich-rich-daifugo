@@ -4,8 +4,7 @@ import { useCutInStore } from '../../store/cutInStore';
 import { useGameStore } from '../../store/gameStore';
 import { useTableStore } from '../../store/tableStore';
 import { seatIndexOf } from '../../table/seats';
-import { Callouts } from '../effects/Callouts';
-import { GrandCutIn } from '../effects/GrandCutIn';
+import { CutInShow } from '../effects/CutInShow';
 import { HumanControl } from '../player/HumanControl';
 import { SeatPlate } from '../player/SeatPlate';
 import { HandButtons } from '../stage/HandButtons';
@@ -16,9 +15,7 @@ import { GameStatusPanel } from './GameStatusPanel';
 export const TableHud: React.FC<{ gameState: GameState }> = ({ gameState }) => {
   const localPlayerId = useGameStore(state => state.localPlayerId);
   const recentCall = useTableStore(state => state.recentCall);
-  const callouts = useCutInStore(state => state.callouts);
-  const grand = useCutInStore(state => state.grand);
-  const actorId = (grand ?? callouts[0])?.playerId;
+  const actorId = useCutInStore(state => state.chain.at(-1)?.playerId);
   const { players, currentPlayerIndex, phase } = gameState;
 
   return (
@@ -41,8 +38,7 @@ export const TableHud: React.FC<{ gameState: GameState }> = ({ gameState }) => {
       ))}
       <HandButtons />
       <HumanControl />
-      <Callouts />
-      <GrandCutIn />
+      <CutInShow />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GamePhaseType } from '../../../core/domain/game/GameState';
 import { preloadPortraits } from '../../characters/cast';
+import { preloadProps } from '../../cutin/propUrls';
 import { soundEngine } from '../../audio/SoundEngine';
 import { useHandSelection } from '../../hooks/useHandSelection';
 import { useViewport } from '../../hooks/useViewport';
@@ -10,7 +11,6 @@ import { useGameStore } from '../../store/gameStore';
 import { DECK, useTableStore } from '../../store/tableStore';
 import { moodOf } from '../../table/moodOf';
 import { seatsByPlayer } from '../../table/seats';
-import { CUT_IN_IMPACT_MS } from '../effects/GrandCutIn';
 
 const NO_SEATS: ReadonlyMap<string, number> = new Map();
 
@@ -24,7 +24,6 @@ export const GameStage: React.FC = () => {
   const localPlayerId = useGameStore(state => state.localPlayerId);
   const zones = useTableStore(state => state.zones);
   const hoveredId = useTableStore(state => state.hoveredCardId);
-  const grand = useCutInStore(state => state.grand);
   const selection = useHandSelection();
   const viewport = useViewport();
 
@@ -45,6 +44,7 @@ export const GameStage: React.FC = () => {
         });
       setScene(created);
       preloadPortraits();
+      preloadProps();
     };
     load().catch((error: unknown) => {
       console.error('3D の画面を作れない:', error);
@@ -82,10 +82,16 @@ export const GameStage: React.FC = () => {
   }, [scene]);
 
   useEffect(() => {
-    if (!grand) return;
-    const timer = setTimeout(() => scene?.strike(), CUT_IN_IMPACT_MS);
-    return () => clearTimeout(timer);
-  }, [scene, grand]);
+    if (!scene) return;
+    return useCutInStore.subscribe(({ chain, isFinale }, previous) => {
+      const hit = chain.at(-1);
+      if (isFinale && !previous.isFinale) scene.strike();
+      else if (hit && chain !== previous.chain) {
+        if (hit.act.isGrand) scene.strike();
+        else scene.jolt(Math.min(1, chain.length / 6));
+      }
+    });
+  }, [scene]);
 
   return (
     <div ref={containerRef} className="fixed inset-0 bg-ink">

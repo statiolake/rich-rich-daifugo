@@ -1,4 +1,4 @@
-import { CutIn } from '../../../core/domain/presentation/PresentationRequester';
+import { CutIn } from '../../core/domain/presentation/PresentationRequester';
 
 /** 帯の明るい色と暗い色 */
 export const CUT_IN_COLORS: Record<CutIn['variant'], { light: string; dark: string }> = {

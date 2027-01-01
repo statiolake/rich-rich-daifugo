@@ -163,6 +163,40 @@ input, textarea {
     background-clip: text;
     color: transparent;
   }
+
+  .text-rainbow {
+    background: linear-gradient(100deg, #ff3b5c, #ffd23e 20%, #5dff8f 40%, #4fd8ff 60%, #c56bff 80%, #ff3b5c) 0 0 / 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: rainbow .9s linear infinite;
+  }
+
+  .cutin-halftone {
+    background: radial-gradient(circle, rgba(0, 0, 0, .38) 32%, transparent 36%) 0 0 / 14px 14px;
+    mask-image: linear-gradient(70deg, #000, transparent 55%);
+  }
+
+  .finale-rays {
+    background: repeating-conic-gradient(rgba(255, 214, 74, .85) 0 7deg, rgba(190, 20, 50, .85) 7deg 15deg);
+    mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  }
+
+  .marquee {
+    background: radial-gradient(circle, #fffbe0 18%, #ffb52e 34%, transparent 46%) 0 0 / 48px 48px;
+    filter: drop-shadow(0 0 7px #ffb52e);
+    animation: marquee .36s steps(2, jump-none) infinite;
+  }
+
+  .coin-burst {
+    position: absolute;
+    z-index: 65;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffd95a 46%, #a8660f 50%, #ffe288 56%);
+    box-shadow: inset 0 0 0 2px #fff3c4;
+    animation: coin-burst .95s linear both;
+  }
 }
 
 /* 手番の人の縁を回る光 */
@@ -174,6 +208,26 @@ input, textarea {
 
 @keyframes turn-angle {
   to { --turn-angle: 360deg; }
+}
+
+@keyframes rainbow {
+  to { background-position: 200% 0; }
+}
+
+@keyframes marquee {
+  to { background-position: 24px 24px; }
+}
+
+/* 中央から飛び散って、重さで落ちる */
+@keyframes coin-burst {
+  0% { transform: translate(0, 0) rotateY(0); animation-timing-function: cubic-bezier(.1, .7, .4, 1); }
+  45% { transform: translate(calc(var(--x) * .7), var(--y)) rotateY(calc(var(--spin) * .5)); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  100% { transform: translate(var(--x), 70vh) rotateY(var(--spin)); }
+}
+
+@keyframes cutin-wobble {
+  from { transform: rotate(-3deg) scale(1); }
+  to { transform: rotate(3deg) scale(1.05); }
 }
 
 @keyframes breathe {
@@ -210,12 +264,16 @@ input, textarea {
   animation: pass-bubble 1.1s ease-out both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .turn-frame, .seat-in {
-  animation: seat-in .45s ease-out;
+.cutin-wobble {
+  animation: cutin-wobble .17s ease-in-out infinite alternate;
 }
 
-.breathe {
+@media (prefers-reduced-motion: reduce) {
+  .turn-frame, .seat-in, .breathe, .cutin-wobble, .text-rainbow, .marquee {
     animation: none;
+  }
+
+  .coin-burst {
+    display: none;
   }
 }

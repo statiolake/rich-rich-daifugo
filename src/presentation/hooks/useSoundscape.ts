@@ -39,9 +39,14 @@ export function useSoundscape(): void {
           soundEngine.play('finish');
         }
       }),
-      useCutInStore.subscribe(({ callouts, grand }, previous) => {
-        if (callouts !== previous.callouts && callouts.length > 0) soundEngine.play('callout');
-        if (grand && grand !== previous.grand) soundEngine.play('grand');
+      useCutInStore.subscribe(({ chain, isFinale }, previous) => {
+        const hit = chain.at(-1);
+        if (isFinale && !previous.isFinale) soundEngine.play('jackpot');
+        else if (hit && chain !== previous.chain) {
+          soundEngine.play('hit', chain.length - 1);
+          soundEngine.play(hit.act.motion);
+          if (hit.act.isGrand) soundEngine.play('grand');
+        }
       }),
       useTableStore.subscribe(({ recentCall }, previous) => {
         if (recentCall && recentCall !== previous.recentCall) soundEngine.play('pass');

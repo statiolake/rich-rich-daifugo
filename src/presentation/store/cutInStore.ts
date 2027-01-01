@@ -1,27 +1,22 @@
 import { create } from 'zustand';
 import { CutIn } from '../../core/domain/presentation/PresentationRequester';
-
-/** 小さなカットインを1度に並べて表示する数 */
-const BATCH_SIZE = 3;
-const CALLOUT_MS = 950;
-const GRAND_MS = 2100;
-
-/** 勝敗や強さがひっくり返る、画面全体で見せる効果 */
-const GRAND_EFFECTS =
-  /革命(?!流し)|エンペラー|クーデター|オーメン|十字軍|サザンクロス|テポドン|核爆弾|どかん|天和|モノポリー|サイクロン|ラッキーセブン|四民平等|DEATH/;
+import { CutInAct } from '../cutin/CutInAct';
+import { cutInActOf } from '../cutin/cutInActs';
+import { FINALE_CHAIN, FINALE_DELAY_MS, HOLD_MS, nextHitMs } from '../cutin/cutInTiming';
 
 export interface ActiveCutIn extends CutIn {
   id: number;
   /** 起こした人 */
   playerId: string;
+  act: CutInAct;
 }
 
 interface CutInStore {
-  /** 並べて表示している、小さなカットイン */
-  callouts: ActiveCutIn[];
-  /** 画面全体で表示しているカットイン */
-  grand: ActiveCutIn | null;
-  /** カットインを順に表示し、すべて表示し終えるまで待つ。大きなものは最後に1つずつ見せる */
+  /** 今の連鎖で叩き込んだもの。最後がいま見せているもの */
+  chain: ActiveCutIn[];
+  /** 連鎖を出し切って、締めの文字を見せているか */
+  isFinale: boolean;
+  /** カットインを1つずつ、だんだん速く表示し、すべて見せ終えるまで待つ。大きなものは最後に回す */
   show: (cutIns: CutIn[], playerId: string) => Promise<void>;
   clear: () => void;
 }
@@ -32,23 +27,28 @@ let nextId = 0;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const useCutInStore = create<CutInStore>((set) => ({
-  callouts: [],
-  grand: null,
+  chain: [],
+  isFinale: false,
 
   show: async (cutIns, playerId) => {
-    const active = cutIns.map(cutIn => ({ ...cutIn, playerId, id: nextId++ }));
-    const small = active.filter(cutIn => !GRAND_EFFECTS.test(cutIn.effect));
-    for (let i = 0; i < small.length; i += BATCH_SIZE) {
-      set({ callouts: small.slice(i, i + BATCH_SIZE) });
-      await sleep(CALLOUT_MS);
+    const hits = cutIns
+      .map(cutIn => ({ ...cutIn, playerId, act: cutInActOf(cutIn.effect), id: nextId++ }))
+      .sort((a, b) => Number(a.act.isGrand) - Number(b.act.isGrand));
+    for (let i = 0; i < hits.length; i++) {
+      set({ chain: hits.slice(0, i + 1) });
+      if (i < hits.length - 1) await sleep(nextHitMs(i));
     }
-    set({ callouts: [] });
-    for (const grand of active.filter(cutIn => GRAND_EFFECTS.test(cutIn.effect))) {
-      set({ grand });
-      await sleep(GRAND_MS);
+    if (hits.at(-1)?.act.isGrand) {
+      await sleep(HOLD_MS.grand);
+    } else if (hits.length >= FINALE_CHAIN) {
+      await sleep(FINALE_DELAY_MS);
+      set({ isFinale: true });
+      await sleep(HOLD_MS.finale);
+    } else if (hits.length > 0) {
+      await sleep(HOLD_MS.single);
     }
-    set({ grand: null });
+    set({ chain: [], isFinale: false });
   },
 
-  clear: () => set({ callouts: [], grand: null }),
+  clear: () => set({ chain: [], isFinale: false }),
 }));
