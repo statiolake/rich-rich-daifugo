@@ -10,7 +10,6 @@ import { PresentationRequester } from '../domain/presentation/PresentationReques
 import { GameEventEmitter } from '../domain/events/GameEventEmitter';
 import { fieldAddPlay, fieldClear, fieldGetAllCards, fieldGetLastPlay, fieldIsEmpty } from '../domain/game/Field';
 import { nextRandomInt } from '../domain/game/Random';
-import { hashGameState } from '../domain/game/StateHash';
 import { RuleEngine } from '../rules/base/RuleEngine';
 import { canPlay } from '../rules/candidates/PlayCandidates';
 import { EFFECT_DEFINITIONS, toCutIn } from '../rules/effects/EffectDefinitions';
@@ -74,11 +73,7 @@ export class PlayPhase implements GamePhase {
     }
 
     const nextPhase = this.isRoundOver(gameState) ? this.endRound(gameState) : null;
-    this.eventBus.emit('turn:completed', {
-      gameState,
-      turnNumber: gameState.turnNumber,
-      stateHash: hashGameState(gameState),
-    });
+    this.eventBus.emit('turn:completed', { gameState });
     return nextPhase;
   }
 

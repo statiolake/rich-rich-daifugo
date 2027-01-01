@@ -1,4 +1,5 @@
 import { GameState } from '../../core/domain/game/GameState';
+import { hashGameState } from '../../core/domain/game/StateHash';
 import { RuleSettings } from '../../core/domain/game/RuleSettings';
 import { PlayerActionEvent } from '../../core/domain/player/CoreAction';
 import { PlayerType } from '../../core/domain/player/Player';
@@ -54,9 +55,9 @@ export class HostGame {
       this.saveCheckpoint(gameState);
       for (const playerId of this.guests.keys()) this.sync(playerId);
     });
-    eventBus.on('turn:completed', (event: { gameState: GameState; turnNumber: number; stateHash: string }) => {
-      this.saveCheckpoint(event.gameState);
-      this.broadcast({ type: 'TURN_COMPLETED', turnNumber: event.turnNumber, stateHash: event.stateHash });
+    eventBus.on('turn:completed', ({ gameState }: { gameState: GameState }) => {
+      this.saveCheckpoint(gameState);
+      this.broadcast({ type: 'TURN_COMPLETED', turnNumber: gameState.turnNumber, stateHash: hashGameState(gameState) });
     });
   }
 

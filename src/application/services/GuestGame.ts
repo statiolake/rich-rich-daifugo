@@ -1,3 +1,5 @@
+import { GameState } from '../../core/domain/game/GameState';
+import { hashGameState } from '../../core/domain/game/StateHash';
 import { NetworkInputController } from '../../core/player-controller/NetworkInputController';
 import { SyncPlayerController } from '../../core/player-controller/SyncPlayerController';
 import { GuestGameMessage, HostGameMessage } from '../../infrastructure/network/NetworkProtocol';
@@ -70,8 +72,8 @@ export class GuestGame {
       session.playerControllers.set(id, controller);
     }
 
-    session.eventBus.on('turn:completed', (event: { turnNumber: number; stateHash: string }) => {
-      this.compareHash(event.turnNumber, event.stateHash);
+    session.eventBus.on('turn:completed', ({ gameState }: { gameState: GameState }) => {
+      this.compareHash(gameState.turnNumber, hashGameState(gameState));
     });
     session.resumeFrom(state);
   }
