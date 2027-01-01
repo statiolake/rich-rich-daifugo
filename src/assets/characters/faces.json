@@ -1,0 +1,82 @@
+{
+  "dealer-calm": {
+    "x": 0.47,
+    "y": 0.22,
+    "size": 0.19
+  },
+  "dealer-fierce": {
+    "x": 0.46,
+    "y": 0.26,
+    "size": 0.18
+  },
+  "dealer-joy": {
+    "x": 0.5,
+    "y": 0.23,
+    "size": 0.19
+  },
+  "dealer-sad": {
+    "x": 0.51,
+    "y": 0.27,
+    "size": 0.18
+  },
+  "heiress-calm": {
+    "x": 0.55,
+    "y": 0.22,
+    "size": 0.19
+  },
+  "heiress-fierce": {
+    "x": 0.51,
+    "y": 0.21,
+    "size": 0.23
+  },
+  "heiress-joy": {
+    "x": 0.52,
+    "y": 0.23,
+    "size": 0.22
+  },
+  "heiress-sad": {
+    "x": 0.55,
+    "y": 0.31,
+    "size": 0.19
+  },
+  "jester-calm": {
+    "x": 0.51,
+    "y": 0.43,
+    "size": 0.21
+  },
+  "jester-fierce": {
+    "x": 0.51,
+    "y": 0.38,
+    "size": 0.19
+  },
+  "jester-joy": {
+    "x": 0.51,
+    "y": 0.4,
+    "size": 0.19
+  },
+  "jester-sad": {
+    "x": 0.52,
+    "y": 0.45,
+    "size": 0.17
+  },
+  "rebel-calm": {
+    "x": 0.48,
+    "y": 0.15,
+    "size": 0.22
+  },
+  "rebel-fierce": {
+    "x": 0.51,
+    "y": 0.3,
+    "size": 0.21
+  },
+  "rebel-joy": {
+    "x": 0.53,
+    "y": 0.24,
+    "size": 0.22
+  },
+  "rebel-sad": {
+    "x": 0.53,
+    "y": 0.25,
+    "size": 0.21
+  }
+}
