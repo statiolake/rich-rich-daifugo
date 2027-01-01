@@ -11,7 +11,7 @@ export const NumberSelection: React.FC<NumberSelectionProps> = ({ request }) => 
 
   return (
     <SelectionPanel prompt={request.prompt}>
-      <label className="game-panel px-6 py-4 flex items-center gap-4 text-white font-orbitron text-2xl">
+      <label className="game-panel px-6 py-4 flex items-center gap-4 text-white font-display text-2xl">
         <input
           type="range"
           min={request.min}

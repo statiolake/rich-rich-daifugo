@@ -12,6 +12,8 @@ export class MockPresentationRequester implements PresentationRequester {
     this.cutInHistory.push([...cutIns]);
   }
 
+  async settle(): Promise<void> {}
+
   addLog(log: GameLog): void {
     this.logHistory.push(log);
   }

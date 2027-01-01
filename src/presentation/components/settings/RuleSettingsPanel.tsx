@@ -15,7 +15,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
   const ruleCategories = [
     {
       title: '場をクリアするルール',
-      icon: '🔥',
       rules: [
         { key: 'eightCut', label: '8切り', description: '8を出すと場が流れる' },
         { key: 'fiveCut', label: '5切り', description: '革命中に5を出すと場が流れる' },
@@ -28,7 +27,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '革命バリエーション',
-      icon: '⚔️',
       rules: [
         { key: 'stairRevolution', label: '階段革命', description: '4枚以上の階段で革命' },
         { key: 'nanasanRevolution', label: 'ナナサン革命', description: '7x3で革命' },
@@ -47,7 +45,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '特殊勝利条件',
-      icon: '🏆',
       rules: [
         { key: 'forbiddenFinish', label: '禁止上がり', description: 'J/2/8/Jokerで上がれない' },
         { key: 'taepodong', label: 'テポドン', description: '同数4枚＋Joker2枚で革命＋即上がり' },
@@ -58,7 +55,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'カード強度ルール',
-      icon: '💪',
       rules: [
         { key: 'sandstorm', label: '砂嵐', description: '3x3が何にでも勝つ' },
         { key: 'tripleThreeReturn', label: '33返し', description: '3x3がジョーカー1枚を切れる' },
@@ -76,7 +72,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'フィールド効果',
-      icon: '🌀',
       rules: [
         { key: 'fourStop', label: '4止め', description: '4x2で8切りを止める' },
         { key: 'suitLock', label: 'マークしばり', description: '同じマークで縛り' },
@@ -91,7 +86,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '偶数/奇数制限',
-      icon: '🔢',
       rules: [
         { key: 'sevenCounter', label: '7カウンター', description: '8切り発生時にスペード7でキャンセル' },
         { key: 'evenRestriction', label: '偶数制限', description: '4を出すと場が流れるまで偶数のみ' },
@@ -100,7 +94,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'ターン操作',
-      icon: '🔄',
       rules: [
         { key: 'fiveSkip', label: '5スキップ', description: '5で次のプレイヤーをスキップ' },
         { key: 'freemason', label: 'フリーメイソン', description: '6を1枚出すと次をスキップ' },
@@ -120,7 +113,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '特殊効果',
-      icon: '✨',
       rules: [
         { key: 'queenBomber', label: 'クイーンボンバー', description: 'Qで全員がカードを捨てる' },
         { key: 'jeanneDArc', label: 'ジャンヌダルク', description: 'Qx3で次のプレイヤーが最強2枚を捨てる' },
@@ -140,7 +132,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '捨て札回収ルール',
-      icon: '♻️',
       rules: [
         { key: 'salvage', label: 'サルベージ', description: '3で場が流れると捨て札から1枚回収' },
         { key: 'kingsMarch', label: 'キングの行進', description: 'Kを出すと枚数分捨て札から回収' },
@@ -154,7 +145,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'ジョーカー関連',
-      icon: '🃏',
       rules: [
         { key: 'jokerReturn', label: 'ジョーカー返し', description: 'Joker1枚に対してもう1枚のJokerを重ねて出せる' },
         { key: 'jokerSeize', label: 'ジョーカー請求', description: '4を出すと次のプレイヤーからJokerを奪う' },
@@ -164,7 +154,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '親権ルール',
-      icon: '👑',
       rules: [
         { key: 'nextAce', label: '次期エース', description: 'Aで場が流れた時に親になる' },
         { key: 'finishFlow', label: '上がり流し', description: 'プレイヤーが上がった時に場が流れる' },
@@ -173,7 +162,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'ゲーム終了後のルール',
-      icon: '🎮',
       rules: [
         { key: 'cityFall', label: '都落ち', description: '大富豪が勝たないと大貧民に' },
         { key: 'gekokujou', label: '下剋上', description: '大貧民が勝つと全員のランクが逆転' },
@@ -183,7 +171,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '都落ち派生ルール',
-      icon: '🏯',
       rules: [
         { key: 'kyoOchi', label: '京落ち', description: '大富豪が連続1着で富豪が大貧民に' },
         { key: 'fuOchi', label: '府落ち', description: '都落ち＋富豪が2着でない→富豪も貧民に' },
@@ -197,7 +184,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '交換枚数バリエーション',
-      icon: '🔃',
       rules: [
         { key: 'absoluteMonarchy', label: '絶対王政', description: '富豪1枚、貧民2枚、大貧民3枚を献上' },
         { key: 'monarchyDefense', label: '王政防衛', description: '連続大富豪で交換枚数が増加' },
@@ -208,7 +194,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '情報公開ルール',
-      icon: '👁️',
       rules: [
         { key: 'fivePick', label: '5ピック', description: '5を出すと枚数分だけ好きな人の手札を見れる' },
         { key: 'weakShow', label: '弱見せ', description: '9を出すと次のプレイヤーの最弱カードを公開' },
@@ -217,7 +202,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '出せるカード制限',
-      icon: '🚫',
       rules: [
         { key: 'doubleDigitSeal', label: '2桁封じ', description: '6を出すと場が流れるまでJ〜Kが出せない' },
         { key: 'hotMilk', label: 'ホットミルク', description: '3の上に9を出すとダイヤ/ハートのみ出せる' },
@@ -225,7 +209,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'Qラブ・手札交換',
-      icon: '💕',
       rules: [
         { key: 'queenLove', label: 'Qラブ', description: 'Q（階段以外）を出すと枚数分捨て札から回収＋連続ターン' },
         { key: 'redFive', label: '赤い5', description: '♥5/♦5を1枚出すと指名者と手札シャッフル再配布' },
@@ -235,7 +218,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '特殊効果ルール（4枚系）',
-      icon: '4️⃣',
       rules: [
         { key: 'industrialRevolution', label: '産業革命', description: '3x4で全員の手札を見て1人1枚ずつ回収' },
         { key: 'deathSentence', label: '死の宣告', description: '4x4で指名者は以降パスすると敗北' },
@@ -244,14 +226,12 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '特殊出しルール',
-      icon: '🎴',
       rules: [
         { key: 'crossDressing', label: '女装', description: 'Qを出す時、同枚数のKも一緒に出せる' },
       ]
     },
     {
       title: '9系ルール',
-      icon: '9️⃣',
       rules: [
         { key: 'nineGamble', label: '9賭け', description: '9を出すと指名者がランダムで手札を1枚捨てる' },
         { key: 'nineShuffle', label: '9シャッフル', description: '9x2で対戦相手の席順を自由に変更' },
@@ -259,7 +239,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'カード請求ルール',
-      icon: '🎁',
       rules: [
         { key: 'sixClaim', label: '6もらい', description: '6を出すと指名者にカード宣言、持っていれば貰える' },
         { key: 'nineClaim', label: '9もらい', description: '9を出すと指名者に欲しいカードを宣言、持っていれば貰う' },
@@ -267,7 +246,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'カウントダウン系ルール',
-      icon: '⏱️',
       rules: [
         { key: 'endCountdown', label: '終焉のカウントダウン', description: '大貧民が4x1を出すとカウントダウン開始' },
         { key: 'teleforce', label: 'テレフォース', description: '4x1を出すと7ターン後に全員敗北' },
@@ -276,7 +254,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '8切り関連ルール',
-      icon: '8️⃣',
       rules: [
         { key: 'yagiriNoWatashi', label: '矢切の渡し', description: '8を出すと8切り＋任意プレイヤーにカードを渡せる' },
         { key: 'eightCounter', label: '8切り返し', description: '8切り発生時に他プレイヤーが8を重ねて自分の番に' },
@@ -286,7 +263,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '語呂合わせ革命',
-      icon: '📝',
       rules: [
         { key: 'southernCross', label: 'サザンクロス', description: '3,3,9,6を同時出しで革命（3396）' },
         { key: 'heiankyoFlow', label: '平安京流し', description: '同スート7,9,4でいつでも出せて場が流れる（794）' },
@@ -298,7 +274,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '開始・終了ルール',
-      icon: '🚀',
       rules: [
         { key: 'diamond3Start', label: 'ダイヤ3スタート', description: 'ダイヤ3所持者が親、最初にダイヤ3を含める' },
         { key: 'daifugoLeisure', label: '大富豪の余裕', description: '大富豪は最初の1手で必ずパス' },
@@ -307,7 +282,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '開始ルール（配布系）',
-      icon: '🎲',
       rules: [
         { key: 'discriminatoryDeal', label: '差別配り', description: '階級に応じて配布枚数を増減' },
         { key: 'blindCard', label: 'ブラインドカード', description: '端数分のカードを抜いて伏せておく' },
@@ -316,7 +290,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: 'カード操作系ルール',
-      icon: '🎯',
       rules: [
         { key: 'guerrilla', label: 'ゲリラ兵', description: '場のカードと同数字を多く持つ時、捨て札に直接送れる' },
         { key: 'catapult', label: 'カタパルト', description: '場のカードと同数字を追加で出し、4枚以上で革命' },
@@ -326,7 +299,6 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
     },
     {
       title: '大貧民特殊ルール',
-      icon: '😢',
       rules: [
         { key: 'supplyAid', label: '物資救援', description: '大貧民が1回限りで場のカード全てを手札に加え親になる' },
         { key: 'scavenging', label: '拾い食い', description: '大富豪のカード出し時、大貧民が1回限りで拾える' },
@@ -357,12 +329,12 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+            transition={{ duration: .2, ease: 'easeOut' }}
             className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none p-4"
           >
-            <div className="game-panel w-full max-w-4xl max-h-[90vh] overflow-hidden pointer-events-auto">
+            <div className="game-panel w-full max-w-5xl max-h-[90vh] overflow-hidden pointer-events-auto">
               {/* Header */}
-              <div className="game-panel-header flex items-center justify-between">
+              <div className="px-6 py-4 border-b border-gold/40 flex flex-wrap gap-3 items-center justify-between">
                 <div className="flex items-center gap-4">
                   <h2 className="text-2xl font-black text-white tracking-wide">ルール設定</h2>
                   <span className="px-3 py-1 bg-white/10 rounded-full text-sm text-white/80">
@@ -370,62 +342,48 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
                   </span>
                 </div>
                 <div className="flex gap-3">
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                  <button
                     onClick={resetToDefault}
-                    className="game-btn-secondary text-sm py-2"
+                    className="game-btn-secondary !text-sm !py-2"
                   >
                     デフォルトに戻す
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                  </button>
+                  <button
                     onClick={onClose}
-                    className="game-btn-danger text-sm py-2"
+                    className="game-btn-primary !text-sm !py-2"
                   >
                     閉じる
-                  </motion.button>
+                  </button>
                 </div>
               </div>
 
               {/* Scrollable content */}
-              <div className="overflow-y-auto max-h-[calc(90vh-100px)] p-6 custom-scrollbar">
+              <div className="overflow-y-auto max-h-[calc(90vh-100px)] p-6">
                 <div className="space-y-6">
-                  {ruleCategories.map((category, categoryIndex) => (
-                    <motion.div
-                      key={categoryIndex}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: categoryIndex * 0.05 }}
-                      className="game-card"
-                    >
-                      <h3 className="text-xl font-bold text-yellow-400 mb-4 flex items-center gap-3">
-                        <span className="text-2xl">{category.icon}</span>
+                  {ruleCategories.map(category => (
+                    <section key={category.title}>
+                      <h3 className="text-xl font-bold font-display text-gold mb-4 flex items-center gap-3">
                         {category.title}
                         <span className="text-sm font-normal text-white/50">
                           ({category.rules.filter(r => settings[r.key as keyof RuleSettings]).length}/{category.rules.length})
                         </span>
                       </h3>
-                      <div className="grid gap-2">
-                        {category.rules.map((rule, ruleIndex) => {
+                      <div className="grid md:grid-cols-2 gap-1.5">
+                        {category.rules.map(rule => {
                           const isEnabled = settings[rule.key as keyof RuleSettings];
                           return (
-                            <motion.label
+                            <label
                               key={rule.key}
-                              initial={{ opacity: 0, x: -10 }}
-                              animate={{ opacity: 1, x: 0 }}
-                              transition={{ delay: categoryIndex * 0.05 + ruleIndex * 0.02 }}
                               className={`
-                                flex items-center justify-between p-3 rounded-lg transition-all cursor-pointer
+                                flex items-center justify-between p-3 rounded-sm transition-all cursor-pointer
                                 ${isEnabled
-                                  ? 'bg-gradient-to-r from-yellow-500/20 to-transparent border border-yellow-500/30'
+                                  ? 'bg-gold/10 border border-gold/40'
                                   : 'bg-white/5 hover:bg-white/10 border border-transparent'
                                 }
                               `}
                             >
                               <div className="flex-1">
-                                <div className={`font-bold ${isEnabled ? 'text-yellow-300' : 'text-white'}`}>
+                                <div className={`font-bold ${isEnabled ? 'text-gold-light' : 'text-white'}`}>
                                   {rule.label}
                                 </div>
                                 <div className="text-white/60 text-sm">{rule.description}</div>
@@ -435,28 +393,16 @@ export const RuleSettingsPanel: React.FC<RuleSettingsPanelProps> = ({ isOpen, on
                                   type="checkbox"
                                   checked={isEnabled}
                                   onChange={(e) => updateSetting(rule.key as keyof RuleSettings, e.target.checked)}
-                                  className="game-checkbox"
+                                  className="game-toggle"
                                 />
                               </div>
-                            </motion.label>
+                            </label>
                           );
                         })}
                       </div>
-                    </motion.div>
+                    </section>
                   ))}
                 </div>
-
-                {/* Footer note */}
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.5 }}
-                  className="mt-8 p-4 bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl border border-purple-500/30"
-                >
-                  <p className="text-center text-white/80 text-sm">
-                    <span className="text-purple-300 font-bold">ヒント:</span> ルールを多く有効にするほどカオスで楽しくなります！
-                  </p>
-                </motion.div>
               </div>
             </div>
           </motion.div>

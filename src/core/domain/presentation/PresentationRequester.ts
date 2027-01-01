@@ -41,6 +41,11 @@ export interface PresentationRequester {
   requestCutIns(cutIns: CutIn[]): Promise<void>;
 
   /**
+   * カードの移動など、ここまでに起きた状態の変化を見せ終えるまで待つ
+   */
+  settle(): Promise<void>;
+
+  /**
    * ゲームログを追加
    */
   addLog(log: GameLog): void;

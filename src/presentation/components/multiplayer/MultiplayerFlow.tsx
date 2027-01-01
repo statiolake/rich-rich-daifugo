@@ -42,7 +42,7 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
   const step = mode === 'none' ? 'mode_select' : isInLobby ? 'lobby' : 'signaling';
 
   return (
-    <div className="w-full h-screen game-board-bg flex items-center justify-center">
+    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-ink/60 backdrop-blur-sm">
       <AnimatePresence mode="wait">
         {/* モード選択 */}
         {step === 'mode_select' && (
@@ -54,13 +54,13 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
             className="w-full max-w-md mx-auto px-4"
           >
             <div className="game-panel p-6">
-              <h2 className="font-orbitron text-2xl text-white font-bold text-center mb-6">
-                🌐 マルチプレイ
+              <h2 className="font-display text-2xl text-cream font-bold text-center mb-6">
+                マルチプレイ
               </h2>
 
               {/* プレイヤー名入力 */}
               <div className="mb-6">
-                <label className="block text-white/60 text-xs uppercase tracking-wider mb-2">
+                <label className="block text-cream/60 text-xs mb-2">
                   あなたの名前
                 </label>
                 <input
@@ -69,52 +69,21 @@ export const MultiplayerFlow: React.FC<MultiplayerFlowProps> = ({
                   onChange={(e) => setPlayerName(e.target.value)}
                   maxLength={12}
                   placeholder="プレイヤー名"
-                  className="w-full px-4 py-3 bg-black/40 border border-white/20 rounded-lg text-white font-orbitron focus:border-blue-400 focus:outline-none transition-colors"
+                  className="game-input"
                 />
               </div>
 
-              <div className="space-y-4">
-                <button
-                  onClick={() => initAsHost(playerName.trim() || 'ホスト')}
-                  className="w-full py-4 px-4 bg-gradient-to-r from-yellow-600 to-yellow-500 hover:from-yellow-500 hover:to-yellow-400 text-white font-bold text-lg rounded-lg transition-all flex items-center justify-center gap-3"
-                >
-                  <span className="text-2xl">👑</span>
-                  <div className="text-left">
-                    <div>ホストとして開始</div>
-                    <div className="text-xs opacity-70">部屋を作成して友達を招待</div>
-                  </div>
+              <div className="flex flex-col gap-3">
+                <button onClick={() => initAsHost(playerName.trim() || 'ホスト')} className="game-btn-primary">
+                  部屋を作る
                 </button>
-
                 <button
                   onClick={() => initAsGuest(playerName.trim() || 'ゲスト', receiveHostMessage)}
-                  className="w-full py-4 px-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold text-lg rounded-lg transition-all flex items-center justify-center gap-3"
+                  className="game-btn-secondary"
                 >
-                  <span className="text-2xl">🎮</span>
-                  <div className="text-left">
-                    <div>ゲームに参加</div>
-                    <div className="text-xs opacity-70">ホストのコードを入力して参加</div>
-                  </div>
+                  部屋に入る
                 </button>
-
-                <button
-                  onClick={onCancel}
-                  className="w-full py-2 px-4 bg-transparent border border-white/20 hover:border-white/40 text-white/60 hover:text-white/80 rounded-lg transition-all"
-                >
-                  戻る
-                </button>
-              </div>
-
-              {/* 手順説明 */}
-              <div className="mt-6 pt-4 border-t border-white/10">
-                <h3 className="text-white/60 text-xs uppercase tracking-wider mb-2">
-                  接続方法
-                </h3>
-                <ol className="text-white/50 text-xs space-y-1 list-decimal list-inside">
-                  <li>ホストがコードを生成</li>
-                  <li>Discord等でコードを共有</li>
-                  <li>ゲストがコードを入力</li>
-                  <li>アンサーコードをホストに送信</li>
-                </ol>
+                <button onClick={onCancel} className="py-2 text-cream/60 hover:text-cream">戻る</button>
               </div>
             </div>
           </motion.div>

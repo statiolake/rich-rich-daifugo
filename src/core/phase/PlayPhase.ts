@@ -177,6 +177,7 @@ export class PlayPhase implements GamePhase {
       message: `${play.cards.length}枚のカードを出した`,
       cards: play.cards,
     });
+    await this.presentationRequester.settle();
 
     if (await this.specialRules.offerScavenging(gameState, player)) {
       this.finishService.settle(gameState);
@@ -208,6 +209,7 @@ export class PlayPhase implements GamePhase {
     this.finishService.settle(gameState);
 
     await this.specialRules.execute(gameState, player, play, effects);
+    await this.presentationRequester.settle();
     if (this.isRoundOver(gameState)) return;
 
     const clearsField = effects.some(e =>
@@ -275,6 +277,7 @@ export class PlayPhase implements GamePhase {
 
   private async handlePass(gameState: GameState, player: Player): Promise<void> {
     this.presentationRequester.addLog({ type: 'pass', playerName: player.name, message: 'パス' });
+    await this.presentationRequester.settle();
     gameState.passCount++;
     gameState.isTenFreeActive = false;
 
@@ -353,6 +356,7 @@ export class PlayPhase implements GamePhase {
     resetFieldEffects(gameState);
     this.countDownElevenBack(gameState);
     this.specialRules.sortHands(gameState);
+    await this.presentationRequester.settle();
 
     const luckyPlayer = gameState.players.find(p => p.id === gameState.luckySeven?.playerId);
     gameState.luckySeven = null;

@@ -28,6 +28,8 @@ export class SetupPhase implements GamePhase {
   }
 
   async enter(gameState: GameState): Promise<void> {
+    // 前のラウンドのカードが山札に戻るのを見せてから配る
+    await this.presentationRequester.settle();
     let deck = shuffled(gameState, CardFactory.createDeck(true));
 
     if (gameState.ruleSettings.trump) {
@@ -56,6 +58,7 @@ export class SetupPhase implements GamePhase {
 
     this.applyMurahachibu(gameState);
     gameState.players.forEach(p => sortHand(p.hand, gameState));
+    await this.presentationRequester.settle();
 
     if (gameState.ruleSettings.tenho) {
       for (const player of gameState.players.filter(p => this.isTenho(p))) {

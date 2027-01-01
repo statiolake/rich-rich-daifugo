@@ -10,10 +10,10 @@ export const SelectionPanel: React.FC<SelectionPanelProps> = ({ prompt, children
   <motion.div
     initial={{ opacity: 0, y: 20 }}
     animate={{ opacity: 1, y: 0 }}
-    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-    className="flex flex-col items-center gap-4 pointer-events-auto"
+    transition={{ duration: .22, ease: 'easeOut' }}
+    className="flex flex-col items-center gap-3 [&>*]:pointer-events-auto"
   >
-    {prompt && <div className="game-panel px-6 py-3 text-yellow-300 font-bold">{prompt}</div>}
+    {prompt && <div className="game-panel px-6 py-2.5 text-gold-light font-bold">{prompt}</div>}
     {children}
   </motion.div>
 );

@@ -1,34 +1,54 @@
 import { create } from 'zustand';
 import { CutIn } from '../../core/domain/presentation/PresentationRequester';
 
-/** 1度に並べて表示する数 */
+/** 小さなカットインを1度に並べて表示する数 */
 const BATCH_SIZE = 3;
-const DISPLAY_TIME_MS = 900;
+const CALLOUT_MS = 950;
+const GRAND_MS = 2100;
+
+/** 勝敗や強さがひっくり返る、画面全体で見せる効果 */
+const GRAND_EFFECTS =
+  /革命(?!流し)|エンペラー|クーデター|オーメン|十字軍|サザンクロス|テポドン|核爆弾|どかん|天和|モノポリー|サイクロン|ラッキーセブン|四民平等|DEATH/;
 
 export interface ActiveCutIn extends CutIn {
   id: number;
+  /** 起こした人 */
+  playerId: string;
 }
 
 interface CutInStore {
-  activeCutIns: ActiveCutIn[];
-  /** カットインを順に表示し、すべて表示し終えるまで待つ */
-  show: (cutIns: CutIn[]) => Promise<void>;
+  /** 並べて表示している、小さなカットイン */
+  callouts: ActiveCutIn[];
+  /** 画面全体で表示しているカットイン */
+  grand: ActiveCutIn | null;
+  /** カットインを順に表示し、すべて表示し終えるまで待つ。大きなものは最後に1つずつ見せる */
+  show: (cutIns: CutIn[], playerId: string) => Promise<void>;
   clear: () => void;
 }
 
 let nextId = 0;
 
-export const useCutInStore = create<CutInStore>((set) => ({
-  activeCutIns: [],
+// アニメーションの完了を待つと、タブが裏にある間はゲームが止まってしまう
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-  show: async (cutIns) => {
-    for (let i = 0; i < cutIns.length; i += BATCH_SIZE) {
-      set({ activeCutIns: cutIns.slice(i, i + BATCH_SIZE).map(cutIn => ({ ...cutIn, id: nextId++ })) });
-      // アニメーションの完了を待つと、タブが裏にある間はゲームが止まってしまう
-      await new Promise(resolve => setTimeout(resolve, DISPLAY_TIME_MS));
+export const useCutInStore = create<CutInStore>((set) => ({
+  callouts: [],
+  grand: null,
+
+  show: async (cutIns, playerId) => {
+    const active = cutIns.map(cutIn => ({ ...cutIn, playerId, id: nextId++ }));
+    const small = active.filter(cutIn => !GRAND_EFFECTS.test(cutIn.effect));
+    for (let i = 0; i < small.length; i += BATCH_SIZE) {
+      set({ callouts: small.slice(i, i + BATCH_SIZE) });
+      await sleep(CALLOUT_MS);
     }
-    set({ activeCutIns: [] });
+    set({ callouts: [] });
+    for (const grand of active.filter(cutIn => GRAND_EFFECTS.test(cutIn.effect))) {
+      set({ grand });
+      await sleep(GRAND_MS);
+    }
+    set({ grand: null });
   },
 
-  clear: () => set({ activeCutIns: [] }),
+  clear: () => set({ callouts: [], grand: null }),
 }));

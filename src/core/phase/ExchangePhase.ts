@@ -44,6 +44,7 @@ export class ExchangePhase implements GamePhase {
     await this.performAntiMonopoly(gameState);
     this.performReparations(gameState);
     gameState.players.forEach(p => sortHand(p.hand, gameState));
+    await this.presentationRequester.settle();
 
     if (gameState.ruleSettings.monopoly) {
       for (const player of gameState.players.filter(p => this.isMonopoly(p))) {
@@ -90,6 +91,7 @@ export class ExchangePhase implements GamePhase {
 
     this.give(low, high, fromLow);
     this.give(high, low, fromHigh);
+    await this.presentationRequester.settle();
   }
 
   /** 大富豪と大貧民の交換枚数。王政防衛と相続税が両方あれば、多いほうになる */

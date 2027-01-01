@@ -1,120 +1,48 @@
-import { motion, AnimatePresence } from 'framer-motion';
-import { useGameStore, GameLogEntry } from '../../store/gameStore';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Suit } from '../../../core/domain/card/Card';
+import { GameLogEntry, useGameStore } from '../../store/gameStore';
 import { SUIT_SYMBOLS } from '../../utils/suit';
 
+const VISIBLE_COUNT = 6;
+
+const TYPE_COLORS: Record<GameLogEntry['type'], string> = {
+  play: 'text-cream',
+  pass: 'text-cream/50',
+  effect: 'text-gold-light',
+  system: 'text-sky-300',
+  finish: 'text-emerald-300',
+};
+
 export const GameLog: React.FC = () => {
-  const gameLogs = useGameStore(state => state.gameLogs);
-
-  // Show only last 8 logs
-  const visibleLogs = gameLogs.slice(-8);
-
-  const getSuitColor = (suit: string): string => {
-    return suit === Suit.HEART || suit === Suit.DIAMOND ? 'text-red-400' : 'text-white';
-  };
-
-  const getTypeColor = (type: GameLogEntry['type']): string => {
-    switch (type) {
-      case 'play': return 'text-yellow-300';
-      case 'pass': return 'text-gray-400';
-      case 'effect': return 'text-purple-300';
-      case 'system': return 'text-blue-300';
-      case 'finish': return 'text-green-300';
-      default: return 'text-white';
-    }
-  };
-
-  const getTypeIcon = (type: GameLogEntry['type']): string => {
-    switch (type) {
-      case 'play': return '>';
-      case 'pass': return '-';
-      case 'effect': return '*';
-      case 'system': return '!';
-      case 'finish': return '#';
-      default: return '>';
-    }
-  };
-
-  const formatCards = (cards: GameLogEntry['cards']): React.ReactNode => {
-    if (!cards || cards.length === 0) return null;
-
-    return (
-      <span className="inline-flex flex-wrap items-center gap-x-1 ml-1">
-        {cards.map((card, idx) => {
-          // ジョーカーはピエロ絵文字で表示
-          if (card.rank === 'JOKER') {
-            return (
-              <span key={idx} className="font-bold">
-                🤡
-              </span>
-            );
-          }
-          return (
-            <span key={idx} className={`font-bold ${getSuitColor(card.suit)}`}>
-              {card.rank}{SUIT_SYMBOLS[card.suit]}
-            </span>
-          );
-        })}
-      </span>
-    );
-  };
-
-  if (visibleLogs.length === 0) return null;
+  const logs = useGameStore(state => state.gameLogs).slice(-VISIBLE_COUNT);
 
   return (
-    <div className="absolute top-4 right-4 z-20 pointer-events-none">
-      <div className="flex flex-col items-end gap-1 max-w-sm">
-        <AnimatePresence mode="popLayout">
-          {visibleLogs.map((log, index) => {
-            const opacity = 0.4 + (index / visibleLogs.length) * 0.6;
-
-            return (
-              <motion.div
-                key={log.id}
-                initial={{ opacity: 0, x: 50, scale: 0.8 }}
-                animate={{ opacity, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 50, scale: 0.8 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10"
-                style={{
-                  boxShadow: log.type === 'effect' ? '0 0 10px rgba(168, 85, 247, 0.3)' : undefined,
-                }}
+    <div className="absolute top-16 right-3 pointer-events-none flex flex-col items-end gap-1 max-w-[300px] text-[13px] max-md:hidden">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {logs.map((log, index) => (
+          <motion.div
+            key={log.id}
+            layout="position"
+            initial={{ opacity: 0, x: 40 }}
+            animate={{ opacity: .35 + .65 * (index + 1) / logs.length, x: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: .22, ease: 'easeOut' }}
+            className={`px-2.5 py-0.5 bg-gradient-to-l from-ink/90 to-ink/30 border-r-2 border-gold/60 text-right ${TYPE_COLORS[log.type]}`}
+          >
+            {log.playerName && <span className="font-bold mr-1.5">{log.playerName}</span>}
+            {log.message}
+            {log.cards?.map((card, i) => (
+              <span
+                key={i}
+                className={`ml-1 font-bold ${card.suit === Suit.HEART || card.suit === Suit.DIAMOND ? 'text-rose-400' : 'text-white'}`}
               >
-                {/* Type icon */}
-                <span className={`font-mono text-xs ${getTypeColor(log.type)}`}>
-                  {getTypeIcon(log.type)}
-                </span>
-
-                {/* Player name */}
-                {log.playerName && (
-                  <span className="font-bold text-white text-sm whitespace-nowrap">
-                    {log.playerName}
-                  </span>
-                )}
-
-                {/* Message */}
-                <span className={`text-sm ${getTypeColor(log.type)}`}>
-                  {log.message}
-                </span>
-
-                {/* Cards */}
-                {formatCards(log.cards)}
-
-                {/* Effect name badges */}
-                {log.effectNames && log.effectNames.length > 0 && (
-                  <span className="inline-flex flex-wrap items-center gap-1">
-                    {log.effectNames.map((name, idx) => (
-                      <span key={idx} className="px-1.5 py-0.5 text-xs font-bold bg-purple-500/30 text-purple-200 rounded border border-purple-400/30">
-                        {name}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
+                {card.suit === Suit.JOKER ? 'JOKER' : card.rank + SUIT_SYMBOLS[card.suit]}
+              </span>
+            ))}
+            {log.effectNames?.map(name => <span key={name} className="ml-1 font-bold text-gold">{name}</span>)}
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 };

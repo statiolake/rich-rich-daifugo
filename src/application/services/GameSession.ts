@@ -28,6 +28,8 @@ export class GameSession {
 
   constructor(config: GameConfig, private client: LocalClient) {
     this.engine = new GameEngine(config, this.eventBus, client.presentation, this.playerControllers);
+    // 山札を見せてから配るので、ラウンドが始まった時点の状態も渡す
+    this.eventBus.on('round:started', () => client.onStateUpdated(this.getState()));
     this.eventBus.on('state:updated', () => client.onStateUpdated(this.getState()));
   }
 

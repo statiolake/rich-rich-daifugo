@@ -12,7 +12,7 @@ export const CardSelection: React.FC<CardSelectionProps> = ({ request }) => {
 
   return (
     <SelectionPanel prompt={request.prompt}>
-      <div className="game-panel max-w-4xl max-h-[40vh] overflow-y-auto custom-scrollbar">
+      <div className="game-panel max-w-4xl max-h-[40vh] overflow-y-auto">
         <div className="flex flex-wrap justify-center gap-2 px-4 pt-6 pb-4">
           {request.cards.map(card => (
             <Card

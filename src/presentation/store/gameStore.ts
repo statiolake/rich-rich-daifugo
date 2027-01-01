@@ -7,6 +7,7 @@ import { GuestGame } from '../../application/services/GuestGame';
 import { HostGameMessage } from '../../infrastructure/network/NetworkProtocol';
 import { GameClient } from '../presentation/GameClient';
 import { useMultiplayerStore } from './multiplayerStore';
+import { useTableStore } from './tableStore';
 import { useRuleSettingsStore } from './ruleSettingsStore';
 
 const MAX_LOGS = 50;
@@ -98,6 +99,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     reset: () => {
       get().game?.stop();
       useMultiplayerStore.getState().reset();
+      useTableStore.getState().clear();
       set({ game: null, gameState: null, localPlayerId: null, error: null, gameLogs: [] });
     },
   };
