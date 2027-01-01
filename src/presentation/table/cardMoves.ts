@@ -37,11 +37,12 @@ const TIMINGS: Record<CardMoveKind, Timing> = {
 /**
  * 前の置き場所から今の置き場所までの動きを決める。
  * 同じ手札や場の中で並びが変わっただけのカードは含まない。
+ * @param previous まだ卓に出ていなければ null。すべてのカードが宙から集まる
  */
-export function planCardMoves(previous: CardZones, next: CardZones): CardMovePlan {
+export function planCardMoves(previous: CardZones | null, next: CardZones): CardMovePlan {
   const moved = [...next].flatMap(([cardId, zone]) => {
-    const from = previous.get(cardId);
-    return from && placeOf(from) !== placeOf(zone) ? [{ cardId, zone, kind: kindOf(from, zone) }] : [];
+    const from = previous?.get(cardId);
+    return !from || placeOf(from) !== placeOf(zone) ? [{ cardId, zone, kind: kindOf(from, zone) }] : [];
   });
   // 手札の並びで配ると、1人ずつ1枚という配る順になる
   moved.sort((a, b) => orderOf(a.zone) - orderOf(b.zone));
@@ -67,9 +68,9 @@ function orderOf(zone: CardZone): number {
   return zone.kind === 'removed' ? 0 : zone.index;
 }
 
-function kindOf(from: CardZone, to: CardZone): CardMoveKind {
+function kindOf(from: CardZone | undefined, to: CardZone): CardMoveKind {
   switch (to.kind) {
-    case 'hand': return from.kind === 'deck' ? 'deal' : from.kind === 'hand' ? 'pass' : 'draw';
+    case 'hand': return from?.kind === 'deck' ? 'deal' : from?.kind === 'hand' ? 'pass' : 'draw';
     case 'field': return 'play';
     case 'discard': return 'sweep';
     case 'deck': return 'gather';

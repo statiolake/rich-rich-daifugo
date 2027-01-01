@@ -36,6 +36,12 @@ describe('planCardMoves', () => {
     expect(totalMs).toBeGreaterThanOrEqual(Math.max(...moves.map(m => m.delayMs + m.durationMs)));
   });
 
+  it('ゲームの始まりでは、宙のカードが山札に集まるまで待つ', () => {
+    const { moves, totalMs } = planCardMoves(null, zones({ a: { kind: 'deck', index: 0 }, b: { kind: 'deck', index: 1 } }));
+    expect(moves.map(m => m.kind)).toEqual(['gather', 'gather']);
+    expect(totalMs).toBeGreaterThanOrEqual(Math.max(...moves.map(m => m.delayMs + m.durationMs)));
+  });
+
   it('何も動かなければ待たない', () => {
     const same = zones({ a: hand('p1', 0, 1) });
     expect(planCardMoves(same, same)).toEqual({ moves: [], totalMs: 0 });

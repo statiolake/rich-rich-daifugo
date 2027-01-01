@@ -70,6 +70,8 @@ export class CardActor {
 
   /** いまの位置から、delayMs 後に target へ向かって飛び立つ */
   fly(move: CardMove, now: number): void {
+    // 描画が遅れて前の動きが終わっていなければ、着いたところから始める。途中の向きから飛ぶと、伏せたカードの表が見えてしまう
+    if (this.flight && now >= this.flight.startsAt + this.flight.move.durationMs) this.snap();
     this.flight = { move, startsAt: now + move.delayMs, from: createPose(), hasStarted: false };
   }
 

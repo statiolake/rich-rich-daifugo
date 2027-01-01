@@ -50,6 +50,8 @@ export class CardTroupe {
     zones: null, seats: new Map(), localPlayerId: null, selection: null, hoveredId: null, viewport: { width: 1, height: 1 },
   };
   private time = 0;
+  private needsSnap = true;
+  private hasState = false;
   private scratch = { euler: new Euler(), quaternion: new Quaternion(), offset: new Vector3() };
 
   constructor(deck: readonly Card[], art: CardArt, private rig: CameraRig, events: TroupeEvents) {
@@ -63,15 +65,14 @@ export class CardTroupe {
         events.onLanded(move, actor.object.position, zone?.kind === 'field' ? zone.count : 0);
       },
     }));
-    this.actors.forEach((actor, i) => {
-      this.placeInVortex(actor, i);
-      actor.snap();
-      this.object.add(actor.object);
-    });
+    this.actors.forEach(actor => this.object.add(actor.object));
   }
 
   setState(state: TroupeState): void {
     this.state = state;
+    // 読み込みが終わる前にゲームが始まっていたら、そこまでの動きを見せずに並べる
+    if (!this.hasState) this.needsSnap = true;
+    this.hasState = true;
   }
 
   play(moves: readonly CardMove[], now: number): void {
@@ -88,8 +89,10 @@ export class CardTroupe {
       const zone = this.state.zones?.get(actor.cardId);
       if (zone) this.placeInZone(actor, zone, i);
       else this.placeInVortex(actor, i);
+      if (this.needsSnap) actor.snap();
       actor.update(dt, now);
     });
+    this.needsSnap = false;
   }
 
   dispose(): void {

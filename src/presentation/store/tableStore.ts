@@ -41,10 +41,8 @@ export const useTableStore = create<TableStore>((set, get) => ({
   hoveredCardId: null,
 
   update: (gameState) => {
-    const previous = get().zones;
     const zones = locateCards(gameState, DECK_IDS);
-    // 途中の状態から始まったときは、そこまでの動きを見せずに並べる
-    const { moves, totalMs } = previous ? planCardMoves(previous, zones) : { moves: [], totalMs: 0 };
+    const { moves, totalMs } = planCardMoves(get().zones, zones);
     set({
       zones,
       moves: moves.length > 0 ? moves : get().moves,
