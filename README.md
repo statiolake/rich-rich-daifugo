@@ -1,73 +1,40 @@
-# React + TypeScript + Vite
+# Rich Rich Daifugo
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+すべてのローカルルールを共存させた、カオスな大富豪です。ブラウザだけで動きます。
 
-Currently, two official plugins are available:
+- 公開先: https://statiolake.github.io/rich-rich-daifugo/
+- ルール一覧: [RULES.md](RULES.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 遊び方
 
-## React Compiler
+### ひとりで遊ぶ
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+プレイヤー名を入れてゲームを始めると、CPU と対戦できます。
 
-## Expanding the ESLint configuration
+### 友達と対戦する
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+WebRTC でブラウザ同士を直接つなぎます。接続に必要なコードは、チャットなどで送り合ってください。
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+1. ホストがオファーコードを発行し、ゲストに送る
+2. ゲストがオファーコードを貼り付け、表示されたアンサーコードをホストに送り返す
+3. ホストがアンサーコードを貼り付けると接続が完了する
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+ゲストが複数いるときは、1 人ずつ別のオファーコードを発行します。
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+コードには接続用の IP アドレスが含まれるので、公開の場には貼らないでください。中継サーバー (TURN) は使わないため、ネットワークの環境によっては接続できないことがあります。
+
+## 開発
+
+```sh
+npm ci
+npm run dev      # 開発サーバー
+npm test         # テスト
+npm run build    # 型チェックと本番ビルド (dist/)
+npm run preview  # 本番ビルドの確認
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## 公開
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+`main` に push すると、[GitHub Actions](.github/workflows/deploy.yml) がビルドして GitHub Pages に公開します。
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+初回だけ、リポジトリの Settings → Pages → Build and deployment で、Source を「GitHub Actions」にしてください。
