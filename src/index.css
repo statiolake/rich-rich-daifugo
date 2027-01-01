@@ -164,14 +164,6 @@ input, textarea {
     color: transparent;
   }
 
-  .text-rainbow {
-    background: linear-gradient(100deg, #ff3b5c, #ffd23e 20%, #5dff8f 40%, #4fd8ff 60%, #c56bff 80%, #ff3b5c) 0 0 / 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: rainbow .9s linear infinite;
-  }
-
   .cutin-halftone {
     background: radial-gradient(circle, rgba(0, 0, 0, .38) 32%, transparent 36%) 0 0 / 14px 14px;
     mask-image: linear-gradient(70deg, #000, transparent 55%);
@@ -208,10 +200,6 @@ input, textarea {
 
 @keyframes turn-angle {
   to { --turn-angle: 360deg; }
-}
-
-@keyframes rainbow {
-  to { background-position: 200% 0; }
 }
 
 @keyframes marquee {
@@ -269,7 +257,7 @@ input, textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn-frame, .seat-in, .breathe, .cutin-wobble, .text-rainbow, .marquee {
+  .turn-frame, .seat-in, .breathe, .cutin-wobble, .marquee {
     animation: none;
   }
 
